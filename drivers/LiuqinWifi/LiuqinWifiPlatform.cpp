@@ -690,7 +690,7 @@ void worker(void *,wait_result_t) {
  blocks[0]={0,uint32_t(ArenaBytes),false};blockCount=1;
  native_wifi_stats[0] = 5;
  {static const lx_platform platform={now,sleep,poll,log,halt,alloc,freeHeap,dmaAlloc,dmaFree,dmaMap,dmaSync,fwGet,nullptr,nullptr,nullptr,nullptr,nullptr};
-  static nw_board board;board={const_cast<uint8_t *>(bar.v),0x200000,0x1103,uint16_t(msiCap),800,cfgRead,cfgWrite,msiTarget,mapPhys,0};
+  static nw_board board;board={const_cast<uint8_t *>(bar.v),0x200000,0x1103,uint16_t(msiCap),800,cfgRead,cfgWrite,msiTarget,mapPhys,0,0}; /* trailing 0 = pci_mrrs (new Ath12kWifi nw_board field) */
   if(cfgWrite(4,2,6)){native_wifi_stats[0]=-5;goto done;}
   const uint64_t t0=now();
   initDeadline=t0+90000;int r=nw_wifi_start(&platform,&board);if(r){
