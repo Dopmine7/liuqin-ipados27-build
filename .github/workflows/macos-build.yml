@@ -217,12 +217,13 @@ jobs:
       - name: Fetch Ath12kWifi shared ABI & Linux v7.0.14 ath11k/MHI/QMI sources
         id: wifi-src
         run: |
-          # Pin Ath12kWifi ABI: main moved after the 2026-12-04 device snapshot
-          # (added nw_board.pci_mrrs on 2026-12-18). Update the device driver
-          # initializer before bumping this commit.
+          # Pin Ath12kWifi ABI to the commit that matches the 2026-12-04 device
+          # snapshot (nw_board without pci_mrrs, scan max 32, nw_wifi_events
+          # without rx_packet_ex). Later commits (2026-12-07+) change this ABI;
+          # bump only together with the device driver adaptation.
           git init -q ath12k-shared
           git -C ath12k-shared remote add origin https://github.com/UniXNU/Ath12kWifi.git
-          git -C ath12k-shared fetch --depth 1 origin aa9a1b024ffb5ca782fda6a4f43c23e32f5383af
+          git -C ath12k-shared fetch --depth 1 origin 61c3fac122ccfdc54c4adc70eae93c545918928c
           git -C ath12k-shared checkout -q FETCH_HEAD
           git clone --depth 1 --branch v7.0.14 --filter=blob:none --sparse https://github.com/gregkh/linux.git linux-ath11k
           git -C linux-ath11k sparse-checkout set \
