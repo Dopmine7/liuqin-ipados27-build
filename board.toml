@@ -177,7 +177,7 @@ loader = "firmware"
 title = "iPadOS 27 (liuqin)"
 dram_size = "0x80000000"
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
-panic_screen = false
+panic_screen = true
 kernel_args = [
   "kt_fixed_zones=120",
   "-no_slto_panic",
@@ -223,8 +223,10 @@ kernel_args = [
   "gpu-addon=1",
   "appsync=1",
   "ci-mps=0",
-  "log=0",
-  "build-tag=liuqin-b91",
+  # Diagnostic build: log=1 + boot-progress=1 + panic_screen=true (entry probe
+  # bars + panic text on the UEFI framebuffer). Drop these once boot is verified.
+  "log=1",
+  "build-tag=liuqin-dbg",
   "usb=1",
   "adsp=2",
   "battery=1",
@@ -240,6 +242,8 @@ kernel_args = [
   "armcpu-self-ipi=1",
   "armcpu-edge=1",
   "data-persist=2",
+  "data-reset=1",
+  "boot-progress=1",
   "disable-watchdogd=1",
   "lite=1",
 ]
