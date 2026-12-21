@@ -1,0 +1,150 @@
+diff --git a/scripts/patch-xnu-entry-probe.py b/scripts/patch-xnu-entry-probe.py
+index 58b5a81..fb4100c 100644
+--- a/scripts/patch-xnu-entry-probe.py
++++ b/scripts/patch-xnu-entry-probe.py
+@@ -49,28 +49,40 @@ CAVE_SIZE = 0x60
+ CAVES = {1: 0xFFFFFFF00B9D0500, 2: 0xFFFFFFF00B9D0560, 3: 0xFFFFFFF00B9D05C0, 4: 0xFFFFFFF00B9D0620}
+ TIMEBASE = 19200000
+ 
++# 24x24 px status square in the bottom-right corner (12px gap, 24px edge margin):
++# slot 0 (DarwinBoot green) at x=width-120, slot 1 (blue) at x=width-84, slot 2 (magenta) at x=width-48, y=height-48.
++# Fits in 22 insns (stage 1 = 92 B, stage 2 = 96 B == CAVE_SIZE) and clobbers only x1-x4, w6.
+ PAINT = """
+   ldr x1, [{args}, #0x28]
++  cbz x1, 2f
+   ldr x2, [{args}, #0x38]
+-  ldr x3, [{args}, #0x48]
+-  mul x2, x2, x3
+-  lsr x2, x2, #4
+-  bic x2, x2, #7
+-  mov x4, #{band}
+-  mul x5, x2, x4
+-  add x1, x1, x5
++  ldr x3, [{args}, #0x40]
++  ldr x4, [{args}, #0x48]
++  subs x3, x3, #{xoff}
++  b.lo 2f
++  subs x4, x4, #48
++  b.lo 2f
++  madd x1, x4, x2, x1
++  add x1, x1, x3, lsl #2
+   movz w6, #{lo}
+   movk w6, #{hi}, lsl #16
++  mov x4, #24
+ 1:
+-  stp w6, w6, [x1], #8
+-  subs x2, x2, #8
+-  b.hi 1b
++  mov x3, #96
++3:
++  subs x3, x3, #4
++  str w6, [x1, x3]
++  b.ne 3b
++  add x1, x1, x2
++  subs x4, x4, #1
++  b.ne 1b
+   dsb sy
++2:
+ """
+ 
+ SOURCES = {
+-    1: ".text\n.global _start\n_start:\n" + PAINT.format(args='x0', band=1, lo='0x00FF', hi='0xFF00') + "  b target\n",
+-    2: ".text\n.global _start\n_start:\n" + PAINT.format(args='x20', band=2, lo='0x00FF', hi='0xFFFF')
++    1: ".text\n.global _start\n_start:\n" + PAINT.format(args='x0', xoff=84, lo='0x00FF', hi='0xFF00') + "  b target\n",
++    2: ".text\n.global _start\n_start:\n" + PAINT.format(args='x20', xoff=48, lo='0x00FF', hi='0xFFFF')
+        + "  msr SCTLR_EL1, x0\n  b target\n",
+     3: """.text
+ .global _start
+@@ -453,13 +465,23 @@ _start:
+     if args.panic_screen:
+         # Right after the last probe cave in use, so the padding is shared as tightly as possible.
+         PANIC_CAVE = max(CAVES[stage] for _, stage, _ in sites) + CAVE_SIZE
+-        if word(PANIC_VA) in (0, 0xFFFFFFFF) or any(data[file_offset(PANIC_CAVE):file_offset(PANIC_CAVE_END)]):
++        cave_end = PANIC_CAVE_END
++        seg_end = next((base + min(vmsize, filesize) for base, vmsize, _, filesize in SEGMENTS
++                        if base <= PANIC_CAVE < base + min(vmsize, filesize)), PANIC_CAVE_END)
++        next_sym = min((va for va in kernel_names.values() if va > PANIC_CAVE), default=seg_end)
++        limit = min(seg_end, next_sym)
++        if limit > cave_end + 0x10:
++            scan = cave_end
++            while scan + 0x10 <= limit - 0x10 and not any(data[file_offset(scan):file_offset(scan) + 0x10]):
++                scan += 0x10
++            cave_end = scan
++        if word(PANIC_VA) in (0, 0xFFFFFFFF) or any(data[file_offset(PANIC_CAVE):file_offset(cave_end)]):
+             raise SystemExit('panic() or the panic screen padding is not as expected')
+         with tempfile.TemporaryDirectory() as tmp:
+             code, load, entry = assemble_c(ROOT / 'scripts/xnu-panic-screen.c', PANIC_CAVE, Path(tmp), kernel_names)
+             common_entry = panic_common_entry(Path(tmp), code, load)
+-        if load + len(code) > PANIC_CAVE_END:
+-            raise SystemExit(f'panic screen is {len(code):#x} bytes at {load:#x}, the padding ends at {PANIC_CAVE_END:#x}')
++        if load + len(code) > cave_end:
++            raise SystemExit(f'panic screen is {len(code):#x} bytes at {load:#x}, the padding ends at {cave_end:#x}')
+         if any(data[file_offset(load):file_offset(load) + len(code)]):
+             raise SystemExit(f'Padding at {load:#x} is not empty')
+         data[file_offset(load):file_offset(load) + len(code)] = code
+diff --git a/scripts/xnu-panic-screen.c b/scripts/xnu-panic-screen.c
+index 188a2c8..23154da 100644
+--- a/scripts/xnu-panic-screen.c
++++ b/scripts/xnu-panic-screen.c
+@@ -124,6 +124,13 @@ static int readable (const char *s, const u64 *args)
+   return !(par & 1) && ((par >> 60) != 0);
+ }
+ 
++static void text (struct ctx *g, const char *s)
++{
++  while (*s) {
++    put (g, (u8)*s++);
++  }
++}
++
+ static void format (struct ctx *g, const char *fmt, const u64 *args)
+ {
+   u32 i, used = 0;
+@@ -187,30 +194,19 @@ static void format (struct ctx *g, const char *fmt, const u64 *args)
+         if (!ch) break;
+         put (g, ch);
+       }
+-    } else if (c == 'x' || c == 'X') {
+-      number (g, longs ? v : (v & 0xFFFFFFFFu), 16, width, zero);
+-    } else if (c == 'u' || c == 'd') {
+-      number (g, longs ? v : (v & 0xFFFFFFFFu), 10, width, zero);
+-    } else if (c == 'p') {
+-      put (g, '0');
+-      put (g, 'x');
+-      number (g, v, 16, width, zero);
++    } else if (c == 'x' || c == 'X' || c == 'u' || c == 'd' || c == 'p') {
++      if (c == 'p') {
++        text (g, "0x");
++        longs = 1;
++      }
++      number (g, longs ? v : (u32)v, (c == 'u' || c == 'd') ? 10 : 16, width, zero);
+     }
+   }
+ }
+ 
+-static void text (struct ctx *g, const char *s)
+-{
+-  while (*s) {
+-    put (g, (u8)*s++);
+-  }
+-}
+-
+ static void hex (struct ctx *g, const char *label, u64 v)
+ {
+   text (g, label);
+-  put (g, '0');
+-  put (g, 'x');
+   number (g, v, 16, 16, 1);
+ }
+ 
+@@ -273,8 +269,8 @@ __attribute__((noreturn, used, section(".text.b_main"))) void panic_screen_main
+   /* Resolved from this candidate's symbols by the patcher, never fixed addresses.
+    * Values are sampled at panic time and need not form an atomic VM snapshot. */
+   (void)MAX_MEM;
+-  hex (&g, "\npages=", *(volatile const u32 *)PAGE_TOTAL);
+-  hex (&g, "\nfree=", *(volatile const u32 *)PAGE_FREE);
++  hex (&g, "\npages=0x", *(volatile const u32 *)PAGE_TOTAL);
++  hex (&g, "\nfree=0x", *(volatile const u32 *)PAGE_FREE);
+   /* The raw argument slots are not dumped: the formatted message above already carries them (room for the PANIC_TEXT copy). */
+   mark[0] = 0xC0FFEE11u;
+   mark[1] = 0x5CEEDA7Au;
