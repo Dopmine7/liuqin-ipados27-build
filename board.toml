@@ -201,7 +201,9 @@ kernel_args = [
   "offline-hid-home=1",
   "touch=4",
   "touch-hid=1",
-  "touch-fw=1",
+  # This unit's panel is CSOT m81_42_02_0b (cmdline msm_drm.dsi_display0=qcom,mdss_dsi_m81_42_02_0b_dualdsi_dsc_lcd_video),
+  # so select CSOT NT36532 firmware (touch-fw=0). Tianma panels would need touch-fw=1.
+  "touch-fw=0",
   "buttons=1",
   "backlight=1",
   "cpufreq=4",
