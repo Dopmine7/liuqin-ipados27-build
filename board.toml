@@ -29,6 +29,7 @@ include = [
   "DarwinBoot",
   "GopFramebuffer",
   "QcomGeniSpi",
+  "QcaBluetooth",
   "AppleKeyStoreState",
 ]
 
