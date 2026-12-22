@@ -118,7 +118,7 @@ timeout = 1
 # macos-27.3 policy files that do not exist. Restore when root is built.
 root_policies = ""
 loader = "firmware"
-title = "macOS 27.3 (liuqin, kernel-only bring-up)"
+title = "macOS 27.3 (liuqin, stage3 boot bring-up)"
 dram_size = "0x80000000"
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
 panic_screen = false
@@ -131,12 +131,15 @@ kernel_args = [
   "backlight=1",
   "smp=1",
   "log=1",
-  "build-tag=liuqin-macos27-stage2",
+  "build-tag=liuqin-macos27-stage3",
   "disable-watchdogd=1",
   "lite=1",
 ]
 
 [payload.runtime]
+# stage3: no Data/trust/addon yet; runtime generation (IPSW images) stays off
+# until root stage. enabled=false makes payload skip runtime.prepare.
+enabled = false
 tool = "scripts/build-boot-runtime.py"
 target = "macos27"
 build = "26C5035r"
