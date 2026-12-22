@@ -27,7 +27,6 @@ include = [
   "ArmCpu",
   "XnuPrelink",
   "DarwinBoot",
-  "ShengUfs",
   "GopFramebuffer",
 ]
 
@@ -39,7 +38,6 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
-  "component:ShengUfs",
   "build-liuqin-gop-display-27.py",
   "build-fileset-release-reference.py --tree . --lto",
 ]
