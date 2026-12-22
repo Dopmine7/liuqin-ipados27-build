@@ -1,5 +1,5 @@
 # Stage 2 kernel-only: Xiaomi Pad 6 Pro (liuqin, SM8475) macOS 27.3 (26C5035r) bring-up.
-# Based on liuqin_ipados27_defconfig, minus Data mount / SourceStorage / Adreno:
+# Based on liuqin_ipados27_defconfig, minus Data mount / SourceStorage / ShengUfs / Adreno:
 # first build only verifies kernel compile + prelink against macOS profile.
 # No Data seed, no UUID binding, no userdata writes (data isolation option 1).
 CONFIG_XNU_BUILD_ARCHIVES=y
@@ -8,3 +8,10 @@ CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+
+# Root policies for macOS profile do not exist yet in this device repo;
+# stage2 kernel-only must not link owner root storage (preflight would
+# require scripts/policies/macos-27.3-26C5035r/OS/verification.json).
+CONFIG_XNU_SOURCE_STORAGE=n
+CONFIG_XNU_OWNER_ROOT_AUDIT=n
+CONFIG_XNU_OWNER_ROOT_TRUST=n
