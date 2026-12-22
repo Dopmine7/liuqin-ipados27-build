@@ -4,7 +4,7 @@ schema_version = 2
 name = "liuqin"
 soc = "SM8475"
 soc_source = "sm8475"
-os_profile = "ipados-27.0.1-24A446"
+os_profile = "macos-27.3-26C5035r"
 description = "Xiaomi Pad 6 Pro (liuqin, SM8475, 12GB/512GB)"
 # Maps device package/ to tree/kits/sheng as required by build-sheng-source-storage.py.
 kit = "sheng"
@@ -28,18 +28,11 @@ include = [
   "XnuPrelink",
   "DarwinBoot",
   "ShengUfs",
-  "QcomGeniSpi",
-  "QcaBluetooth",
-  "RamBlock",
-  "Adreno740",
-  "AdrenoMetal",
-  "AirNir",
   "GopFramebuffer",
-  "AppleKeyStoreState",
 ]
 
 [kernel]
-defconfig = "liuqin_ipados27_defconfig"
+defconfig = "liuqin_macos27_defconfig"
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
@@ -47,17 +40,10 @@ archives = [
   "component:ArmCpu",
   "build-libpthread-kernel.py",
   "component:ShengUfs",
-  "build-sheng-source-storage.py --policy-dir scripts/policies/ipados-27.0.1-24A446",
-  "component:RamBlock",
-  "fetch-liuqin-adreno-firmware.py",
-  "build-liuqin-adreno-kits.py",
-  "build-adreno740-accelerator.py",
-  "component:AppleKeyStoreState",
-  "build-liuqin-ath11k.py",
   "build-liuqin-gop-display-27.py",
   "build-fileset-release-reference.py --tree . --lto",
 ]
-config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/ipados.config"]
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/macos.config"]
 patch_series = [
   "arch:patches/xnu/series",
   "soc:patches/xnu-12377/series",
@@ -70,54 +56,7 @@ patch_series = [
 # verbose-text-console.patch and omits Adreno740, shifting 1 unused stub site
 # in AppleM2ScalerCSCDriver while keeping 2 unresolved / 25 stubbed overall).
 regression_policy = ""
-# iPadOS 27 profile roots plus native USB device (AppleUSBXDCI/DeviceMux) and host
-# (AppleUSBXHCI/Hub/HID/MassStorage) stacks matching UniXNU-sheng.
-roots = [
-  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
-  "com.apple.driver.AppleARMPlatform",
-  "com.apple.driver.AppleARMWatchdogTimer",
-  "com.apple.driver.AppleAudioClockLibs",
-  "com.apple.driver.AppleEffaceableStorage",
-  "com.apple.driver.AppleIISController",
-  "com.apple.driver.AppleM2ScalerCSCDriver",
-  "com.apple.driver.AppleMobileFileIntegrity",
-  "com.apple.driver.ApplePMGR",
-  "com.apple.driver.IODARTFamily",
-  "com.apple.filesystems.apfs",
-  "com.apple.iokit.CoreAnalyticsFamily",
-  "com.apple.iokit.IOAVFamily",
-  "com.apple.iokit.IOAudio2Family",
-  "com.apple.iokit.IOCECFamily",
-  "com.apple.iokit.IOCryptoAcceleratorFamily",
-  "com.apple.iokit.IOGPUFamily",
-  "com.apple.iokit.IOHDCPFamily",
-  "com.apple.iokit.IOMobileGraphicsFamily",
-  "com.apple.iokit.IOReportFamily",
-  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
-  "com.apple.iokit.IOStorageFamily",
-  "com.apple.iokit.IOSurface",
-  "com.apple.kec.Libm",
-  "com.apple.kec.corecrypto",
-  "com.apple.kext.AppleMatch",
-  "com.apple.kext.CoreTrust",
-  "com.apple.security.AppleImage4",
-  "com.apple.security.sandbox",
-  "com.apple.iokit.IOHIDFamily",
-  "com.apple.iokit.IOHIDEventDriver",
-  "com.apple.iokit.IOUSBDeviceFamily",
-  "com.apple.driver.AppleUSBXDCI",
-  "com.apple.driver.AppleUSBDeviceMux",
-  "com.apple.iokit.IOUSBHostFamily",
-  "com.apple.driver.usb.AppleUSBXHCI",
-  "com.apple.driver.usb.AppleUSBHub",
-  "com.apple.driver.usb.AppleUSBHostCompositeDevice",
-  "com.apple.driver.usb.IOUSBHostHIDDevice",
-  "com.apple.iokit.IOUSBMassStorageDriver",
-  "com.apple.iokit.IOSCSIArchitectureModelFamily",
-  "com.apple.iokit.IOSCSIBlockCommandsDevice",
-  "!com.apple.driver.AppleOnboardSerial",
-  "!com.apple.driver.AppleSMC",
-]
+# macOS profile provides prelink roots; board override removed for stage2 kernel-only.
 
 [device_tree]
 source = "device:dts/liuqin.dts"
@@ -157,7 +96,7 @@ ENABLE_SECUREBOOT = "1"
 DEVICE_MODEL = "liuqin"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
-BUILDID_STRING = "liuqin-ipados27"
+BUILDID_STRING = "liuqin-macos27"
 
 [bootimg]
 dtb = "build/liuqin/liuqin.dtb"
@@ -174,7 +113,7 @@ size_mib = 160
 timeout = 1
 root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
 loader = "firmware"
-title = "iPadOS 27 (liuqin)"
+title = "macOS 27.3 (liuqin, kernel-only bring-up)"
 dram_size = "0x80000000"
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
 panic_screen = false
@@ -182,93 +121,23 @@ kernel_args = [
   "kt_fixed_zones=120",
   "-no_slto_panic",
   "use_contiguous_hint=0",
-  "native-source-storage=1",
-  "native-ufs-root=1",
-  "offline-mobile-graphics-load=1",
-  "offline-mobile-graphics-client=1",
-  "offline-legacy-register=1",
   "offline-legacy-gop=1",
-  "offline-legacy-unit-scale=2",
-  "offline-legacy-pm=1",
-  "offline-legacy-validate=1",
-  "offline-legacy-transfer=1",
-  "offline-legacy-cpu-present=1",
-  "offline-legacy-phase=4",
-  "offline-key-events=1",
-  "aks=1",
-  "aks-sls=3",
-  "offline-hid-input=1",
-  "offline-hid-home=1",
-  "touch=4",
-  "touch-hid=1",
-  # This unit's panel is CSOT m81_42_02_0b (cmdline msm_drm.dsi_display0=qcom,mdss_dsi_m81_42_02_0b_dualdsi_dsc_lcd_video),
-  # so select CSOT NT36532 firmware (touch-fw=0). Tianma panels would need touch-fw=1.
-  "touch-fw=0",
   "buttons=1",
   "backlight=1",
-  "cpufreq=4",
-  "cpufreq-l3=1",
-  # Performance tuning: hold every cluster at its top non-turbo level while the
-  # GPU keeps submitting frames (frame floor 100% / 800 ms) and for 2 s after
-  # each touch (touch boost), so scrolling and app launches ramp instantly.
-  "cpufreq-frame-pct=100",
-  "cpufreq-frame-ms=800",
-  "cpufreq-boost-ms=2000",
   "smp=1",
-  "dpu-scanout=0",
-  "gpu-power=9",
-  "gpu-metal=1",
-  "gpu-dcvs=1",
-  # GPU floor at level 13 (900 MHz Adreno 730) + 2 s touch boost: no DCVS down-clock.
-  "gpu-dcvs-min=13",
-  "gpu-dcvs-boost-ms=2000",
-  "thermal=1",
-  "thermal-level=1",
-  "fb-gpu=1",
-  "fb-bgra=1",
-  "no-lc=1",
-  "gpu-addon=1",
-  "appsync=1",
-  "ci-mps=0",
-  # Normal production build: log=0, no boot-progress overlay, no panic screen.
-  "log=0",
-  "build-tag=liuqin-b91",
-  "usb=1",
-  "adsp=2",
-  "battery=1",
-  "audio=5",
-  "wifi=1",
-  "bluetooth=1",
-  "log-bluetooth=0",
-  # board-clock=7: measure + use stored RTC offset + store the offset whenever
-  # iPadOS sets the wall clock, so time persists across reboots (was 3).
-  "board-clock=7",
-  "vsync=120",
-  "vsync-fixed=1",
-  # Touch SPI clock already defaults to TB_SPI_MAX_HZ (9.6 MHz); the extra
-  # touch-hz arg was dropped to keep the kernel cmdline within the 1000 B limit.
-  "ca-triple-buffer=1",
-  "ca-free-wakeup=1",
-  "armcpu-self-ipi=1",
-  "armcpu-edge=1",
-  "data-persist=2",
+  "log=1",
+  "build-tag=liuqin-macos27-stage2",
   "disable-watchdogd=1",
   "lite=1",
 ]
 
 [payload.runtime]
 tool = "scripts/build-boot-runtime.py"
-target = "ios27"
-build = "24A446"
+target = "macos27"
+build = "26C5035r"
 data_gib = 440
 skip_setup = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
-wallpapers = ["ipados27", "ipados27-floating"]
-appsync = true
-audio_tool = "scripts/build-sheng-audio-hal.py"
-audio_target = "arm64e-apple-ios27.0"
-bluetooth_tool = "scripts/build-bluetooth-userspace.py"
-bluetooth_target = "ios27"
 
 [payload.runtime.launchd_job_environment."com.apple.iconservices.iconservicesagent"]
 # On this port the CoreImage/Metal path is incomplete: some icons rendered by
@@ -288,8 +157,8 @@ owned_memory_size = "0x180000000"
 owned_memory_excluded_ranges = 64
 owned_memory_outside_ranges = 64
 owned_memory_outside_reserved = ["0x80000000:0x80000000"]
-packed_data_ramdisk = true
-persistent_data = true
+packed_data_ramdisk = false
+persistent_data = false
 unique_chip_id = "required"
 
 [adt.product.string]
@@ -328,4 +197,4 @@ home-button-type = 2
 unixnu = "../UniXNU"
 
 [package.defconfig]
-"ipados-27.0.1-24A446" = "liuqin_ipados27_defconfig"
+"macos-27.3-26C5035r" = "liuqin_macos27_defconfig"
