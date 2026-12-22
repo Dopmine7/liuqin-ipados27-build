@@ -39,6 +39,7 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
+  "component:AppleKeyStoreState",
   "build-liuqin-gop-display-27.py",
   "build-fileset-release-reference.py --tree . --lto",
 ]
