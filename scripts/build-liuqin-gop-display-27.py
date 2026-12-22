@@ -575,6 +575,16 @@ extern "C" __attribute__((weak, visibility("hidden"))) int sheng_bt_firmware_rea
 extern "C" __attribute__((weak, visibility("hidden"))) void sheng_bt_firmware_release(uint8_t *, size_t) {}
 // Exit trace hook from the core xnu patch; no trace sink is linked in stage2.
 extern "C" __attribute__((weak, visibility("hidden"))) void native_exit_trace(void) {}
+// LegacyDisplayProbe late probe starts the optional Adreno/Wifi drivers unconditionally;
+// neither archive is linked in stage2, so both entry points are no-ops until stage3.
+extern "C" __attribute__((weak, visibility("hidden"))) void liuqin_adreno_start_optional(void) {}
+extern "C" __attribute__((weak, visibility("hidden"))) void liuqin_wifi_start_optional(void) {}
+// BootLog.c (with SourceStorage) is not linked in stage2: checkpoints drop, and rounds
+// reads 1 so bsd_init's log=1 wait for the UFS log writer does not stall 30s on a writer
+// that will never start. The sleep hook pointer stays null, as BootLog.c initializes it.
+extern "C" __attribute__((weak, visibility("hidden"))) void boot_log_checkpoint(const char *) {}
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t boot_log_rounds = 1;
+extern "C" __attribute__((weak, visibility("hidden"))) void (*arm64_platform_sleep_hook)(int) = nullptr;
 static IOLock *gLiuqinGccLock = nullptr, *gLiuqinSmmuLock = nullptr;
 static IOLock *liuqinGetLock(IOLock **slot) {
     IOLock *lock = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
