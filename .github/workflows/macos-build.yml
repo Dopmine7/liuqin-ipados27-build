@@ -1,8 +1,8 @@
-name: macOS iPadOS 27 Build (liuqin)
+name: macOS 27.3 kernel-only Build (liuqin)
 
-# Builds the official arm64e iPadOS 27.0.1 (24A446) MH_FILESET prelinked XNU
-# kernel (Apple Clang + LTO), UniXNU EFI package, liuqinPkg UEFI firmware
-# (with v4 vendor_ramdisk FAT scanner), payload, and boot.img on macos-26.
+# Stage2 kernel-only: builds arm64e macOS 27.3 (26C5035r) MH_FILESET prelinked
+# XNU kernel on macos-26. Data seed / UUID / payload steps are full-only and
+# still contain iPadOS paths -- do NOT run full on this branch yet.
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       steps:
         description: "Build scope: full (kernel + firmware + payload + boot.img) or kernel"
         required: false
-        default: "full"
+        default: "kernel"
         type: choice
         options:
           - full
@@ -147,7 +147,7 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk macosx --show-sdk-version
           python3 --version
           df -h "$GITHUB_WORKSPACE"
 
@@ -155,11 +155,12 @@ jobs:
         id: status
         working-directory: UniXNU
         run: |
-          ./unixnu defconfig liuqin_ipados27_defconfig -D ../device
+          ./unixnu defconfig liuqin_macos27_defconfig -D ../device
           ./unixnu fetch -D ../device
           ./unixnu status --json -D ../device | tee "$RUNNER_TEMP/status.json"
 
       - name: Restore cached Data seed
+        if: ${{ inputs.steps == 'full' }}
         id: data-cache
         uses: actions/cache/restore@v4
         with:
@@ -167,6 +168,7 @@ jobs:
           key: liuqin-data-seed-v2-440g-24A446
 
       - name: Prepare Data seed (--skip-setup)
+        if: ${{ inputs.steps == 'full' }}
         id: data
         working-directory: UniXNU
         run: |
@@ -182,13 +184,14 @@ jobs:
           fi
 
       - name: Bind Data volume UUID to kernel defconfig
+        if: ${{ inputs.steps == 'full' }}
         working-directory: UniXNU
         run: |
           python3 - <<'PY'
           import json, re
           from pathlib import Path
           seed = json.loads(Path('build/liuqin-data.dbr.json').read_text())
-          config = Path('../device/configs/liuqin_ipados27_defconfig')
+          config = Path('../device/configs/liuqin_macos27_defconfig')
           text = config.read_text()
           if 'CONFIG_XNU_OWNER_DATA_MOUNT=y' not in text:
               text += 'CONFIG_XNU_OWNER_DATA_MOUNT=y\n'
@@ -200,10 +203,10 @@ jobs:
           config.write_text(text)
           print('Bound Data UUID', seed['uuid'], 'seed bytes', seed['bytes'])
           PY
-          ./unixnu defconfig liuqin_ipados27_defconfig -D ../device
+          ./unixnu defconfig liuqin_macos27_defconfig -D ../device
 
       - name: Save Data seed cache
-        if: steps.data-cache.outputs.cache-hit != 'true' && steps.data.outcome == 'success'
+        if: inputs.steps == 'full' && steps.data-cache.outputs.cache-hit != 'true' && steps.data.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: UniXNU/build/liuqin-data.dbr
@@ -215,6 +218,7 @@ jobs:
         run: python3 scripts/build-liuqin-dtb.py
 
       - name: Fetch Ath12kWifi shared ABI & Linux v7.0.14 ath11k/MHI/QMI sources
+        if: ${{ inputs.steps == 'full' }}
         id: wifi-src
         run: |
           # Pin Ath12kWifi ABI to the commit that matches the 2026-12-04 device
@@ -237,7 +241,7 @@ jobs:
             include/crypto \
             lib
 
-      - name: Build arm64e iPadOS 27 kernel & MH_FILESET prelink
+      - name: Build arm64e macOS 27.3 kernel & MH_FILESET prelink
         id: kernel
         working-directory: UniXNU
         env:
@@ -340,12 +344,11 @@ jobs:
         if: always() && steps.bootimg.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: liuqin-ipados27-bootimg
+          name: liuqin-macos27-bootimg
           path: |
             UniXNU/out/liuqin/*/*/boot/boot.img
             UniXNU/out/liuqin/*/*/payload/payload.json
             UniXNU/out/liuqin/*/*/kernel/kernel.json
-            UniXNU/build/liuqin-data.dbr.json
           if-no-files-found: error
           retention-days: 7
 
@@ -364,7 +367,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: liuqin-ipados27-logs
+          name: liuqin-macos27-logs
           path: |
             ${{ runner.temp }}/status.json
             UniXNU/out/liuqin/*/*/logs/*.log
@@ -380,7 +383,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Xiaomi Pad 6 Pro (liuqin, SM8475) — iPadOS 27.0.1 (24A446, arm64e)"
+            echo "## Xiaomi Pad 6 Pro (liuqin, SM8475) — macOS 27.3 (26C5035r, arm64e, kernel-only stage2)"
             echo
             echo "| Step | Result |"
             echo "| --- | --- |"
