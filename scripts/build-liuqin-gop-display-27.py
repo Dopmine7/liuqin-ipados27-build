@@ -555,6 +555,26 @@ extern "C" __attribute__((weak, visibility("hidden"))) void native_liuqin_pas_un
 }
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_adreno_method_stats[20][4] = {};
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_keyboard_lid_closed = 0;
+// Stage2 kernel-only: LiuqinAdreno/LiuqinWifi/BluetoothFirmware archives are not linked, but
+// LegacyDisplayProbe busyReport and BluetoothProbe read their stats unconditionally. Zeroed
+// weak defaults keep the diagnostics at 0; real archives override them in stage3.
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_liuqin_gpu_stats[8] = {};
+extern "C" __attribute__((weak, visibility("hidden"))) char native_liuqin_gpu_phase[64] = {};
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_adreno_mount_fail[4] = {};
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_adreno_cp_aperture[4] = {};
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_adreno_table_switches[8] = {};
+extern "C" __attribute__((weak, visibility("hidden"))) uint32_t native_adreno_publish_stats(uint32_t *closed) {
+    if (closed) *closed = 0;
+    return 0;
+}
+// GPU addon never stages in stage2, so BluetoothProbe keeps waiting as it does unlinked.
+extern "C" __attribute__((weak, visibility("hidden"))) volatile int native_gpu_addon_stage = 0;
+extern "C" __attribute__((weak, visibility("hidden"))) volatile int32_t native_wifi_stats[16] = {};
+// No BT firmware store in stage2: report ENOENT so BluetoothProbe treats firmware as absent.
+extern "C" __attribute__((weak, visibility("hidden"))) int sheng_bt_firmware_read(const char *, uint8_t **, size_t *) {return 2;}
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_bt_firmware_release(uint8_t *, size_t) {}
+// Exit trace hook from the core xnu patch; no trace sink is linked in stage2.
+extern "C" __attribute__((weak, visibility("hidden"))) void native_exit_trace(void) {}
 static IOLock *gLiuqinGccLock = nullptr, *gLiuqinSmmuLock = nullptr;
 static IOLock *liuqinGetLock(IOLock **slot) {
     IOLock *lock = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
