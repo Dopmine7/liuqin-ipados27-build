@@ -245,8 +245,8 @@ kernel_args = [
   "board-clock=7",
   "vsync=120",
   "vsync-fixed=1",
-  # Touch SPI clock at the controller max (9.6 MHz, TB_SPI_MAX_HZ).
-  "touch-hz=9600000",
+  # Touch SPI clock already defaults to TB_SPI_MAX_HZ (9.6 MHz); the extra
+  # touch-hz arg was dropped to keep the kernel cmdline within the 1000 B limit.
   "ca-triple-buffer=1",
   "ca-free-wakeup=1",
   "armcpu-self-ipi=1",
