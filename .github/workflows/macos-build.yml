@@ -237,6 +237,12 @@ jobs:
             include/crypto \
             lib
 
+      - name: Apply liuqin ArmCpu interrupt routing patch
+        run: |
+          cd UniXNU/drivers/ArmCpu
+          git apply "$UNIXNU_DEVICE/patches/armcpu/0001-route-hot-spis-to-p-cores.patch"
+          grep -n "spiRouterFor" ArmCpu.cpp | head -2
+
       - name: Build arm64e iPadOS 27 kernel & MH_FILESET prelink
         id: kernel
         working-directory: UniXNU

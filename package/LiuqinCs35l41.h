@@ -72,8 +72,8 @@ int cs35_survey_trim(void *ctx, Cs35ReadRegister rd, Cs35KeyByte key, Cs35TrimSu
 #define CS35_EINT1_ERRORS 0x800201C0u       /* IRQ1_STATUS1: amp short, temperature error, boost short / DCM UVP / OVP */
 
 #define CS35_AMPS 4
-#define CS35_GAIN_DEFAULT 15u               /* AMP_GAIN_CTRL PCM gain code (0..20) */
-#define CS35_VOL_DEFAULT (-16)              /* AMP_DIG_VOL in 1/8 dB: -2 dB */
+#define CS35_GAIN_DEFAULT 17u               /* AMP_GAIN_CTRL PCM gain code (0..20); liuqin: 15 -> 17 with the soft limiter */
+#define CS35_VOL_DEFAULT (-8)               /* AMP_DIG_VOL in 1/8 dB: -2 dB -> -1 dB (liuqin, with the soft limiter) */
 
 enum {Cs35Write = 1, Cs35Update = 2, Cs35Read = 3, Cs35DelayMs = 4};
 typedef struct {uint8_t op; uint32_t reg, mask, value;} Cs35Step;

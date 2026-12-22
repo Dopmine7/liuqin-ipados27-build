@@ -50,6 +50,8 @@ static const char *const thermal_level_name[5] = {"nominal", "moderate", "heavy"
  * trip points of those sensors' thermal zones in sm8550.dtsi, each with the zone's own hysteresis:
  *   CPU cores  90 (2) passive   95 (2) passive   110 (1) critical
  *   GPU        85 (1) passive   90 (1) hot       110 (1) critical      degrees Celsius (hysteresis)
+ * liuqin: the two lower trips are raised (CPU 98 / 103, GPU 93 / 97) so that the CPU and GPU firmware power limit, not a
+ * thermalmonitord load shed at 85 C, is what slows the board under a long frame load; the critical trip is unchanged.
  * An input's level is the number of its trip points crossed: the first gives moderate, the second heavy, the critical one trapping.
  * The two lower trips are where Linux starts and then tightens its own cooling on this chip, which is what moderate and heavy ask
  * of macOS; the critical trip is where Linux shuts down, and trapping is the strongest level that asks processes to shed load.
@@ -62,8 +64,8 @@ struct thermal_level_trip {int32_t mc, hysteresis_mc;};
 static const uint8_t thermal_level_input_group[THERMAL_LEVEL_INPUTS] = {
     THERMAL_GROUP_CPU_D0, THERMAL_GROUP_CPU_D1, THERMAL_GROUP_CPU_D2, THERMAL_GROUP_GPU
 };
-static const struct thermal_level_trip thermal_level_cpu_trips[THERMAL_LEVEL_TRIPS] = {{90000, 2000}, {95000, 2000}, {110000, 1000}};
-static const struct thermal_level_trip thermal_level_gpu_trips[THERMAL_LEVEL_TRIPS] = {{85000, 1000}, {90000, 1000}, {110000, 1000}};
+static const struct thermal_level_trip thermal_level_cpu_trips[THERMAL_LEVEL_TRIPS] = {{98000, 2000}, {103000, 2000}, {110000, 1000}};
+static const struct thermal_level_trip thermal_level_gpu_trips[THERMAL_LEVEL_TRIPS] = {{93000, 1000}, {97000, 1000}, {110000, 1000}};
 static inline const struct thermal_level_trip *thermal_level_trips_of(unsigned input)
 {
     return thermal_level_input_group[input] == THERMAL_GROUP_GPU ? thermal_level_gpu_trips : thermal_level_cpu_trips;

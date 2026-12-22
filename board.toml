@@ -208,19 +208,22 @@ kernel_args = [
   "backlight=1",
   "cpufreq=4",
   "cpufreq-l3=1",
-  # Performance tuning: hold every cluster at its top non-turbo level while the
-  # GPU keeps submitting frames (frame floor 100% / 800 ms) and for 2 s after
-  # each touch (touch boost), so scrolling and app launches ramp instantly.
+  # Performance tuning: hold every cluster at its top level (the X2 3.187 GHz
+  # prime-only turbo row included) while the GPU keeps submitting frames (frame
+  # floor 100% / 400 ms) and for 2 s after each touch (touch boost), so scrolling
+  # and app launches ramp instantly. With no frame or touch the P clusters floor
+  # at a third of the top level and the E cluster at its lowest allowed level.
   "cpufreq-frame-pct=100",
-  "cpufreq-frame-ms=800",
+  "cpufreq-frame-ms=400",
   "cpufreq-boost-ms=2000",
   "smp=1",
   "dpu-scanout=0",
   "gpu-power=9",
   "gpu-metal=1",
   "gpu-dcvs=1",
-  # GPU floor at level 13 (900 MHz Adreno 730) + 2 s touch boost: no DCVS down-clock.
-  "gpu-dcvs-min=13",
+  # Frame driven GPU DCVS: level 13 (900 MHz Adreno 730) while frames are submitted, for 2 s after a touch,
+  # and after wake. Without a submit or touch for 300 ms it rests at level 6 (580 MHz, gpu-dcvs-min), not the bottom.
+  "gpu-dcvs-min=6",
   "gpu-dcvs-boost-ms=2000",
   "thermal=1",
   "thermal-level=1",

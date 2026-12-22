@@ -62,7 +62,7 @@ constexpr uint8_t kAddress = 0x11, kBrtLsb = 0x04, kBrtMsb = 0x05;
 // The range CoreBrightness works in. The top level stands for kMaxNits: the panel's luminance has not been measured, so these set the slider's
 // scale, not an absolute brightness. kMidNits is CoreBrightness's own default.
 constexpr uint32_t kMinNits = 2, kMidNits = 140, kMaxNits = 500;
-constexpr uint32_t kMaxLevel = 2047, kStepMs = 16, kPollMs = 1, kStepDeadlineMs = 25, kAttachMs = 250, kAttachTries = 240;
+constexpr uint32_t kMaxLevel = 2047, kStepMs = 16, kSmoothMs = 8, kPollMs = 1, kStepDeadlineMs = 25, kAttachMs = 250, kAttachTries = 240;
 
 struct Window {IOMemoryMap *map; volatile uint32_t *va;};
 Window gGcc, gSe[2];
@@ -141,7 +141,7 @@ class ShengBacklight : public IOService {
     uint32_t level = 0, from = 0, to = 0, target = 0, attachTries = 0;
     uint32_t lastLitLevel = kMaxLevel / 2, darkFrames = 0;
     uint64_t start = 0, period = 0, darkSince = 0;
-    bool irqMode = false, published = false, darkWatch = false;
+    bool irqMode = false, published = false, darkWatch = false, smooth = false;
 
     static uint64_t now() {return mach_absolute_time();}
     static uint64_t after(uint32_t ms) {uint64_t delta = 0; nanoseconds_to_absolutetime((uint64_t)ms * NSEC_PER_MSEC, &delta); return now() + delta;}
@@ -357,6 +357,25 @@ class ShengBacklight : public IOService {
     static void fadeStep(OSObject *owner, IOTimerEventSource *sender) {
         ShengBacklight *self = static_cast<ShengBacklight *>(owner);   // see impersonate()
         if (!self) return;
+        if (self->smooth) {
+            // sheng: iPadOS 27's nits updates come in coarse steps and the service wrote each one at once (a visible
+            // staircase). Here a nits request is only the goal: on its own 8 ms timer the service closes an eighth of
+            // the remaining distance each step (about 25-35 ms to 95 %), so the panel follows one continuous ramp for
+            // whatever request cadence. A request for dark (0) closes the way with halves for a quick fade to off.
+            const int32_t from = (int32_t)self->level, to = (int32_t)self->to;
+            int32_t next = from;
+            if (from != to) {
+                const int32_t diff = to - from, div = to == 0 ? 2 : 8;
+                int32_t step = diff / div;
+                if (step == 0) step = diff > 0 ? 1 : -1;
+                if ((diff > 0 && from + step >= to) || (diff < 0 && from + step <= to) || (diff > -3 && diff < 3)) next = to;
+                else next = from + step;
+            }
+            if (next != (int32_t)self->level) {self->setLevel((uint32_t)next); self->level = (uint32_t)next;}
+            if ((uint32_t)next != self->to) sender->setTimeoutMS(kSmoothMs);
+            else self->smooth = false;
+            return;
+        }
         const uint64_t elapsed = now() - self->start;
         uint32_t next = self->to;
         if (elapsed < self->period)
@@ -364,11 +383,14 @@ class ShengBacklight : public IOService {
         if (next != self->level) {self->setLevel(next); self->level = next;}
         if (next != self->to) sender->setTimeoutMS(kStepMs);
     }
-    // On the work loop: a fade from the level now shown to goal.
+    // On the work loop: a fade from the level now shown to goal. A request without fade milliseconds (iPadOS 27 nits)
+    // is approached smoothly on the fade timer from the level now shown (sheng).
     void beginFade(uint32_t goal, uint32_t milliseconds) {
         fade->cancelTimeout();
-        from = level;
         to = goal;
+        if (milliseconds == 0) {smooth = true; fade->setTimeoutMS(kSmoothMs); return;}
+        smooth = false;
+        from = level;
         start = now();
         nanoseconds_to_absolutetime((uint64_t)milliseconds * NSEC_PER_MSEC, &period);
         fadeStep(this, fade);

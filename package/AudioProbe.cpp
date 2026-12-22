@@ -569,6 +569,17 @@ void syncCapture() {
     }
 }
 
+// Soft limiter for one PCM period (liuqin): samples under 0.75 of full scale pass untouched; peaks above are compressed
+// along span*over/(over+span) towards about 0.85 full scale, so the raised CS35 gain and the -1 dB volume do not hard clip.
+static inline int16_t softLimit16(int16_t sample) {
+    const int32_t knee = 0x6000, span = 0x1800;
+    const int32_t v = sample, a = v < 0 ? -v : v;
+    if (a <= knee) return sample;
+    const int32_t over = a - knee;
+    const int32_t comp = knee + (span * over) / (over + span);
+    return (int16_t)(v < 0 ? -comp : comp);
+}
+
 // Sends period n (timeline frames n * kPeriodFrames on) from the playback ring through DSP slot n % kSlots. The ring is not a multiple
 // of the period, so a period can wrap; outside the test tone the frames taken are cleared, so a frame the plug-in did not write in time
 // plays as silence instead of what the ring held one turn earlier (i531: periods past the ring's end read beyond it).
@@ -579,6 +590,8 @@ bool submit(uint64_t n) {
     const uint32_t at = (uint32_t)((n * kPeriodFrames) % kRingFrames), head = kRingFrames - at < kPeriodFrames ? kRingFrames - at : kPeriodFrames;
     memcpy(dst, gAudio.out + at * kChannels, head * kChannels * 2);
     if (head < kPeriodFrames) memcpy(dst + head * kChannels, gAudio.out, (kPeriodFrames - head) * kChannels * 2);
+    // sheng: soft limiter in front of the DSP (not the test tone) for the raised gain / volume setting
+    if (!gAudio.tone) for (uint32_t i = 0; i < kPeriodFrames * kChannels; ++i) dst[i] = softLimit16(dst[i]);
     if (!gAudio.tone) {
         memset(gAudio.out + at * kChannels, 0, head * kChannels * 2);
         if (head < kPeriodFrames) memset(gAudio.out, 0, (kPeriodFrames - head) * kChannels * 2);

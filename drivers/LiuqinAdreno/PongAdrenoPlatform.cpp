@@ -724,7 +724,9 @@ static void gpu_dcvs_loop(void *, wait_result_t)
             } else {
                 uint64_t quiet = 0;
                 absolutetime_to_nanoseconds(t - idle_since, &quiet);
-                if (quiet >= 80000000ull) {
+                // sheng: after 300 ms with neither a submit nor a core busy the GPU steps down to the mid floor
+                // (gpu-dcvs-min, level 6 = 580 MHz), not to the bottom; a touch or a frame bring it back at once.
+                if (quiet >= 300000000ull) {
                     want = floor;
                     rested = true;
                 }

@@ -72,6 +72,14 @@ extern volatile uint64_t armcpu_ipi_interrupts __attribute__((weak_import));
 extern volatile uint32_t armcpu_gic_boot[8] __attribute__((weak_import));
 extern volatile uint32_t armcpu_core_sgi[8] __attribute__((weak_import));
 extern char native_cpufreq_row[120] __attribute__((weak_import));
+extern volatile uint32_t native_cpufreq_gov[9] __attribute__((weak_import));
+extern volatile uint32_t native_cpufreq_throttle[9] __attribute__((weak_import));
+extern volatile uint32_t native_cpufreq_ramp[9] __attribute__((weak_import));
+extern volatile uint32_t native_cpufreq_frame[2] __attribute__((weak_import));
+extern volatile uint32_t native_cpufreq_boosts __attribute__((weak_import));
+extern volatile uint32_t native_gpu_dcvs[15] __attribute__((weak_import));
+extern volatile uint32_t sheng_edge_cross_type_steals[2] __attribute__((weak_import));
+extern volatile uint32_t sheng_edge_idle_beside_excess[2] __attribute__((weak_import));
 extern volatile uint32_t native_touch_stage_done __attribute__((weak_import));
 extern volatile uint32_t native_touch_frames __attribute__((weak_import));
 extern volatile uint32_t native_touch_diag[8] __attribute__((weak_import));
@@ -398,6 +406,46 @@ static size_t compose_slot(char *out, size_t cap, uint32_t slot, unsigned now, c
              &armcpu_core_sgi ? armcpu_core_sgi[4] : 0u, &armcpu_core_sgi ? armcpu_core_sgi[5] : 0u,
              &armcpu_core_sgi ? armcpu_core_sgi[6] : 0u, &armcpu_core_sgi ? armcpu_core_sgi[7] : 0u);
     at = put_line(out, at, cap, row);
+
+    if (&native_cpufreq_gov && &native_cpufreq_ramp) {
+        snprintf(row, sizeof row,
+                 "[cpufreq] gov d0=%u/%uMHz/%u%% d1=%u/%u/%u d2=%u/%u/%u | throt d0=%u/%u/%u d1=%u/%u/%u d2=%u/%u/%u | frame=%u/%u boost=%u",
+                 native_cpufreq_gov[0], native_cpufreq_gov[1], native_cpufreq_gov[2],
+                 native_cpufreq_gov[3], native_cpufreq_gov[4], native_cpufreq_gov[5],
+                 native_cpufreq_gov[6], native_cpufreq_gov[7], native_cpufreq_gov[8],
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[0] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[1] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[2] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[3] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[4] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[5] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[6] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[7] : 0u,
+                 &native_cpufreq_throttle ? native_cpufreq_throttle[8] : 0u,
+                 &native_cpufreq_frame ? native_cpufreq_frame[0] : 0u,
+                 &native_cpufreq_frame ? native_cpufreq_frame[1] : 0u,
+                 &native_cpufreq_boosts ? native_cpufreq_boosts : 0u);
+        at = put_line(out, at, cap, row);
+        snprintf(row, sizeof row,
+                 "[cpufreq ramp] d0=%u/%u/%u%% d1=%u/%u/%u%% d2=%u/%u/%u%%",
+                 native_cpufreq_ramp[0], native_cpufreq_ramp[1], native_cpufreq_ramp[2],
+                 native_cpufreq_ramp[3], native_cpufreq_ramp[4], native_cpufreq_ramp[5],
+                 native_cpufreq_ramp[6], native_cpufreq_ramp[7], native_cpufreq_ramp[8]);
+        at = put_line(out, at, cap, row);
+    }
+    if (&native_gpu_dcvs) {
+        snprintf(row, sizeof row,
+                 "[gpu dcvs] st=%u lvl=%u sw=%u fail=%u busy=%u%% wake=%u touch=%u",
+                 native_gpu_dcvs[0], native_gpu_dcvs[1], native_gpu_dcvs[2], native_gpu_dcvs[3], native_gpu_dcvs[4],
+                 native_gpu_dcvs[14], native_gpu_dcvs[13]);
+        at = put_line(out, at, cap, row);
+    }
+    if (&sheng_edge_cross_type_steals && &sheng_edge_idle_beside_excess) {
+        snprintf(row, sizeof row, "[sched] steals e=%u p=%u idel_excess e=%u p=%u",
+                 sheng_edge_cross_type_steals[0], sheng_edge_cross_type_steals[1],
+                 sheng_edge_idle_beside_excess[0], sheng_edge_idle_beside_excess[1]);
+        at = put_line(out, at, cap, row);
+    }
 
     if (&native_battery_raw && native_battery_raw[7]) {
         snprintf(row, sizeof row,
