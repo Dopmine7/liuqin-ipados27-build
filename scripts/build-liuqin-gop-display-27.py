@@ -525,6 +525,34 @@ extern "C" __attribute__((weak, visibility("hidden"))) int native_gpu_trace_enab
 extern "C" __attribute__((weak, visibility("hidden"))) void native_gpu_trace_record(uint32_t, uint32_t, const uint64_t *, uint32_t) {}
 extern "C" __attribute__((weak, visibility("hidden"))) uint32_t native_gpu_trace_snapshot(void *, uint32_t) {return 0;}
 extern "C" __attribute__((weak, visibility("hidden"))) int boot_kthread_report_nth(const char *, unsigned, char *, unsigned, char *, unsigned) {return -1;}
+// Stage2 kernel-only (macOS profile, no owner root policies yet): SourceStorage/ShengUfs are not
+// linked, so their entry points get hidden weak defaults; the real archives override them in stage3.
+// UFS partition lookup reports not-ready (0), which AdspFirmware already treats as ENXIO/retry.
+extern "C" __attribute__((weak, visibility("hidden"))) int native_ufs_part_find(const char *, uint32_t *, uint64_t *, uint64_t *) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) int native_ufs_part_read(uint32_t, uint64_t, uint32_t, void *) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_source_storage_start(void) {}
+// Owner-root audit variables: defined in bsd_init.c only under XNU_OWNER_ROOT_AUDIT, but the macOS
+// authenticated-open patch reads them unconditionally. No owner root is accepted in stage2.
+extern "C" __attribute__((weak, visibility("hidden"))) volatile int native_owner_root_accepted = 0;
+extern "C" __attribute__((weak, visibility("hidden"))) volatile int native_owner_root_mount_device = -1;
+// SoftwareAES has no 26C5035r ABI fixture yet; the probe stays a no-op until one is extracted.
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_software_aes_probe(void) {}
+// TrustZone SMC/PAS serialization (real definitions live in BootLog.c, linked with SourceStorage):
+// keep the actual spinlocks so AdspProbe SMC calls stay serialized in stage2.
+extern "C" void IOSleep(unsigned int);
+static volatile int liuqin_scm_lock_state, liuqin_pas_lock_state;
+extern "C" __attribute__((weak, visibility("hidden"))) void native_liuqin_scm_lock(void) {
+    while (__atomic_exchange_n(&liuqin_scm_lock_state, 1, __ATOMIC_ACQUIRE)) IOSleep(5);
+}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_liuqin_scm_unlock(void) {
+    __atomic_store_n(&liuqin_scm_lock_state, 0, __ATOMIC_RELEASE);
+}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_liuqin_pas_lock(void) {
+    while (__atomic_exchange_n(&liuqin_pas_lock_state, 1, __ATOMIC_ACQUIRE)) IOSleep(10);
+}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_liuqin_pas_unlock(void) {
+    __atomic_store_n(&liuqin_pas_lock_state, 0, __ATOMIC_RELEASE);
+}
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_adreno_method_stats[20][4] = {};
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t native_keyboard_lid_closed = 0;
 static IOLock *gLiuqinGccLock = nullptr, *gLiuqinSmmuLock = nullptr;
