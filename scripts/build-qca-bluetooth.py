@@ -13,10 +13,30 @@ tree = a.tree.resolve()
 out = a.output.resolve()
 out.mkdir(parents=True, exist_ok=True)
 subprocess.run([sys.executable, component / 'tools/prepare-linux.py'], check=True)
-record = tree / 'build/sheng-source-storage/BootDiagExport.command.json'
-base = json.loads(record.read_text())
 bsd = tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o.json'
-cwd = Path(json.loads('[' + bsd.read_text().strip().rstrip(',') + ']')[0]['directory'])
+recipe = json.loads('[' + bsd.read_text().strip().rstrip(',') + ']')[0]
+cwd = Path(recipe['directory'])
+record = tree / 'build/sheng-source-storage/BootDiagExport.command.json'
+if record.is_file():
+    base = json.loads(record.read_text())
+else:
+    # Source storage is off in this profile, so its command record is never
+    # written; reuse a kernel C file's own compile command as the template
+    # (same normalisation as compile_c in build-liuqin-gop-display-27.py).
+    base, args, i = [], recipe['arguments'], 0
+    while i < len(args):
+        value = args[i]
+        if value == recipe['file']:
+            base += ['-xc', value]
+        elif value in ('-MF', '-MT', '-MJ', '-x'):
+            i += 1
+        elif value == '-Xclang' and args[i + 1].startswith('-W'):
+            i += 1
+        elif value.startswith('-W') or (value.startswith('-x') and len(value) > 2):
+            pass
+        else:
+            base.append(value)
+        i += 1
 front = 'src/qbt_tty.c' if os.environ.get('UNIXNU_XNU_TARGET') == 'macosx' else 'src/qbt_transport.c'
 qbt_linux_wcn6855 = out / 'qbt_linux.c'
 qbt_linux_wcn6855.write_text((component / 'src/qbt_linux.c').read_text().replace('QCA_WCN7850', 'QCA_WCN6855'))
