@@ -28,6 +28,7 @@ include = [
   "XnuPrelink",
   "DarwinBoot",
   "GopFramebuffer",
+  "QcomGeniSpi",
   "AppleKeyStoreState",
 ]
 
