@@ -16,8 +16,8 @@ sheng-wifi-association-event.patch
 # verbose-text-console.patch omitted on macos27: os profile already applies
 # identical macos-verbose-text-console.patch (same diff, different basename
 # so builder dedupe misses it; second apply fails on serial_console.c/pe_init.c).
-window-memory-excluded-ranges.patch
-payload-radix-root-at-startup.patch
-memwired-booter-size-accounting.patch
-platform-error-name-address.patch
-window-outside-memory-adoption.patch
+# window-memory-excluded-ranges / payload-radix-root-at-startup /
+# memwired-booter-size-accounting / platform-error-name-address /
+# window-outside-memory-adoption omitted on macos27: os profile
+# macos-27.3-26C5035r already applies byte-identical copies (verified
+# against UniXNU pin 8542980); second apply fails (run 51021302522).
