@@ -184,8 +184,8 @@ void refreshRow() {
 constexpr int kCpuDomain[] = {0, 0, 0, 0, 1, 1, 1, 2};
 constexpr unsigned kCpus = sizeof kCpuDomain / sizeof kCpuDomain[0];
 struct Levels {
-    unsigned count, plain;        // plain: levels below the prime-only (core count 1) turbo rows
-    uint8_t index[kLutEntries];   // LUT rows in ascending frequency, within the floor and the cap
+    unsigned count;
+    uint8_t index[kLutEntries];   // LUT rows in ascending frequency, non-turbo, within the floor and the cap
     uint32_t khz[kLutEntries];
 };
 Levels gLevels[3];
@@ -200,7 +200,7 @@ void buildLevels(unsigned d) {
         const uint32_t row = rd32(gDomain[d].va, kRegFreqLut + i * 4), khz = lutKHz(row);
         if (i > 0 && khz == prev) break;
         prev = khz;
-        if (gCapKHz && khz > gCapKHz) continue;
+        if (((row >> 16) & 7) == 1 || (gCapKHz && khz > gCapKHz)) continue;
         unsigned at = l.count;
         while (at > 0 && l.khz[at - 1] > khz) {l.khz[at] = l.khz[at - 1]; l.index[at] = l.index[at - 1]; --at;}
         l.khz[at] = khz; l.index[at] = (uint8_t)i; ++l.count;
@@ -210,11 +210,6 @@ void buildLevels(unsigned d) {
     while (first + 1 < l.count && l.khz[first] < gFloorKHz) ++first;
     for (unsigned i = first; i < l.count; ++i) {l.khz[i - first] = l.khz[i]; l.index[i - first] = l.index[i];}
     l.count -= first;
-    // sheng: the LUT's prime-only rows (core count 1, the top turbo level) are kept; the governor votes them only when
-    // the cluster is saturated (>= 90 % busy), or during a frame floor or a touch boost.
-    l.plain = l.count;
-    for (unsigned i = 0; i < l.count; ++i)
-        if (((rd32(gDomain[d].va, kRegFreqLut + (uint32_t)l.index[i] * 4) >> 16) & 7) == 1) {l.plain = i; break;}
 }
 
 void setLevel(unsigned d, unsigned at) {
@@ -288,7 +283,7 @@ void governorThread(void *, wait_result_t) {
                 buildLevels(d);
                 if (!l.count) continue;
                 w.preKHz = (rd32(w.va, kRegDomainState) & 0xff) * kXoKHz;
-                cur[d] = l.plain ? l.plain - 1 : l.count - 1;
+                cur[d] = l.count - 1;
                 setLevel(d, cur[d]);
                 ready[d] = true;
             }
@@ -297,7 +292,6 @@ void governorThread(void *, wait_result_t) {
                 const uint64_t need = l.khz[cur[d]] * busy[d] * 125 / 100000;
                 want = 0;
                 while (want + 1 < l.count && l.khz[want] < need) ++want;
-                if (l.plain && want >= l.plain) want = l.plain - 1;
             }
             if (busy[d] >= 500 && cur[d] < l.count) {
                 const uint32_t stateKHz = (rd32(w.va, kRegDomainState) & 0xff) * kXoKHz;
@@ -322,10 +316,8 @@ void governorThread(void *, wait_result_t) {
                     const unsigned cap = l.count > 3 ? l.count / 3 : 0;
                     if (want > cap) want = cap;
                 } else if (boost) want = l.count - 1;
-                else if (quiet[d] < 12) {
-                    const uint32_t top = l.khz[l.plain ? l.plain - 1 : l.count - 1];
-                    while (want + 1 < l.count && l.khz[want] * 3 < top) ++want;
-                }
+                else if (quiet[d] < 12)
+                    while (want + 1 < l.count && l.khz[want] * 2 < l.khz[l.count - 1]) ++want;
             }
             if (want > cur[d]) {
                 cur[d] = want; down[d] = 0; setLevel(d, want); ++changes[d];
