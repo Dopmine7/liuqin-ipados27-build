@@ -1,20 +1,22 @@
-name: macOS 27.3 kernel-only Build (liuqin)
+name: macOS 27.3 Build (liuqin, kernel/boot)
 
-# Stage2 kernel-only: builds arm64e macOS 27.3 (26C5035r) MH_FILESET prelinked
-# XNU kernel on macos-26. Data seed / UUID / payload steps are full-only and
-# still contain iPadOS paths -- do NOT run full on this branch yet.
+# Stage3: scope=boot adds package + firmware + payload (no Data/trust/addon,
+# board payload.runtime enabled=false) + boot.img on top of kernel.
+# Data seed / UUID / runtime steps are full-only and still contain iPadOS
+# paths -- do NOT run full on this branch yet.
 
 on:
   workflow_dispatch:
     inputs:
       steps:
-        description: "Build scope: full (kernel + firmware + payload + boot.img) or kernel"
+        description: "Build scope: kernel, boot (kernel+package+firmware+payload+boot.img, no Data), or full (do not use yet)"
         required: false
         default: "kernel"
         type: choice
         options:
-          - full
           - kernel
+          - boot
+          - full
 
 permissions:
   contents: read
@@ -78,7 +80,7 @@ jobs:
           done
 
       - name: Check out UniXNU/uefi-sheng
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         uses: actions/checkout@v4
         with:
           repository: UniXNU/uefi-sheng
@@ -87,7 +89,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize uefi-sheng submodules (excluding Binaries)
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         working-directory: uefi-sheng
         run: |
           # Pass the job's read-only credential to the selected GitHub clones only.
@@ -100,7 +102,7 @@ jobs:
             Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
 
       - name: Install liuqinPkg firmware overlay
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         run: |
           UNIXNU_UEFI="$GITHUB_WORKSPACE/uefi-sheng" \
           UNIXNU_DEVICE="$GITHUB_WORKSPACE/device" \
@@ -123,7 +125,7 @@ jobs:
 
       - name: Restore cached Turnip/Metal/AppSync runtime
         id: runtime-cache
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -133,7 +135,7 @@ jobs:
           key: liuqin-runtime-v1-24A446-${{ hashFiles('device/patches/metal2vulkan*.patch', 'device/patches/unixnu/0004-*.patch') }}
 
       - name: Install Rust 1.98.0 + rust-src (for AdrenoMetal bridge)
-        if: ${{ (inputs.steps == 'full' || inputs.steps == '') && steps.runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.steps == 'full' && steps.runtime-cache.outputs.cache-hit != 'true' }}
         run: |
           if ! command -v rustup >/dev/null; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
@@ -265,19 +267,19 @@ jobs:
 
       - name: Build UniXNU EFI package
         id: package
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         working-directory: UniXNU
         run: ./unixnu build package -D ../device
 
       - name: Build liuqinPkg UEFI firmware (SILICIUM_UEFI.fd)
         id: firmware
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         working-directory: UniXNU
         run: ./unixnu build firmware -D ../device --uefi ../uefi-sheng
 
       - name: Build Turnip/Metal/AppSync runtime & payload.img
         id: payload
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' }}
         working-directory: UniXNU
         env:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
@@ -320,8 +322,19 @@ jobs:
             ls -lh "$CACHE_DIR"
           fi
 
+      - name: Build payload.img (stage3 boot, no Data/trust/addon)
+        id: payload-boot
+        if: ${{ inputs.steps == 'boot' }}
+        working-directory: UniXNU
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+        run: |
+          ./unixnu build payload -D ../device --uefi ../uefi-sheng \
+            --unique-chip-id "${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
+          ls -lh out/liuqin/*/*/payload/payload.img || true
+
       - name: Save Turnip/Metal/AppSync runtime cache
-        if: ${{ (inputs.steps == 'full' || inputs.steps == '') && steps.runtime-cache.outputs.cache-hit != 'true' && steps.payload.outcome == 'success' }}
+        if: ${{ inputs.steps == 'full' && steps.runtime-cache.outputs.cache-hit != 'true' && steps.payload.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -332,7 +345,7 @@ jobs:
 
       - name: Build boot.img
         id: bootimg
-        if: ${{ inputs.steps == 'full' || inputs.steps == '' }}
+        if: ${{ inputs.steps == 'full' || inputs.steps == 'boot' }}
         working-directory: UniXNU
         run: |
           ./unixnu bootimg -D ../device --uefi ../uefi-sheng \
@@ -383,7 +396,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Xiaomi Pad 6 Pro (liuqin, SM8475) — macOS 27.3 (26C5035r, arm64e, kernel-only stage2)"
+            echo "## Xiaomi Pad 6 Pro (liuqin, SM8475) — macOS 27.3 (26C5035r, arm64e, stage3 boot scope)"
             echo
             echo "| Step | Result |"
             echo "| --- | --- |"
@@ -392,6 +405,7 @@ jobs:
             echo "| kernel + MH_FILESET prelink | ${{ steps.kernel.outcome }} |"
             echo "| UniXNU.efi package | ${{ steps.package.outcome }} |"
             echo "| SILICIUM_UEFI.fd | ${{ steps.firmware.outcome }} |"
-            echo "| payload.img | ${{ steps.payload.outcome }} |"
+            echo "| payload.img (full) | ${{ steps.payload.outcome }} |"
+            echo "| payload.img (boot) | ${{ steps.payload-boot.outcome }} |"
             echo "| boot.img | ${{ steps.bootimg.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
