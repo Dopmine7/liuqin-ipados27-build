@@ -109,7 +109,10 @@ dtb_node = [
 volume = "LIUQINESP"
 size_mib = 160
 timeout = 1
-root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
+# kernel-only: no owner root policies yet (CONFIG_XNU_SOURCE_STORAGE=n);
+# a non-empty root_policies makes kernel preflight require signed
+# macos-27.3 policy files that do not exist. Restore when root is built.
+root_policies = ""
 loader = "firmware"
 title = "macOS 27.3 (liuqin, kernel-only bring-up)"
 dram_size = "0x80000000"
