@@ -237,13 +237,13 @@ if 'directBootStride' not in nld_text:
             '        }\n',
         ),
         (
-            '        for(uint32_t vig:kVig){mdp[(vig+0x14)/4]=iova;mdp[(vig+0x24)/4]=stride&0xffff;}\n'
+            '        for(uint32_t vig:kVig){mdp[(vig+0x14)/4]=iova;mdp[(vig+0x24)/4]=effStride&0xffff;}\n'
             '        __asm__ volatile("dsb sy" ::: "memory");\n'
             '        mdp[kCtlFlush/4]=0x3;\n',
             '        for(unsigned k=0;k<directPipeCount;++k) {\n'
             '            const uint32_t pipe=directPipes[k];\n'
             '            mdp[(pipe+0x14)/4]=iova+directPipeDeltas[k];\n'
-            '            mdp[(pipe+0x24)/4]=stride&0xffff;\n'
+            '            mdp[(pipe+0x24)/4]=effStride&0xffff;\n'
             '        }\n'
             '        __asm__ volatile("dsb sy" ::: "memory");\n'
             '        mdp[directCtlFlush/4]=directFlushMask;\n',
