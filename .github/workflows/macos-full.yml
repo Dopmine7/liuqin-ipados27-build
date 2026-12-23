@@ -21,6 +21,11 @@ on:
         description: "Reuse an existing Data seed volume UUID (empty: generate a new one)"
         required: false
         default: ""
+      boot_only:
+        description: "Only build and upload boot.img (skip userdata image and chunk uploads; ~13 min faster)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -288,6 +293,7 @@ jobs:
           ls -lh "$WORK/dist"
 
       - name: Build first-boot image (data-reset=1)
+        if: ${{ inputs.boot_only != true }}
         working-directory: UniXNU
         env:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
@@ -305,6 +311,7 @@ jobs:
           ls -lh "$WORK/dist"
 
       - name: Build userdata image (root windows + .vroot tables)
+        if: ${{ inputs.boot_only != true }}
         working-directory: UniXNU
         run: |
           set -euo pipefail
@@ -320,6 +327,7 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
 
       - name: Split userdata into upload-sized chunks
+        if: ${{ inputs.boot_only != true }}
         working-directory: UniXNU
         run: |
           set -euo pipefail
@@ -370,7 +378,7 @@ jobs:
           retention-days: 7
 
       - name: Upload userdata chunks A
-        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/aa/*') != ''
+        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/aa/*') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-aa
@@ -379,7 +387,7 @@ jobs:
           retention-days: 7
 
       - name: Upload userdata chunks B
-        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ab/*') != ''
+        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ab/*') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-ab
@@ -388,7 +396,7 @@ jobs:
           retention-days: 7
 
       - name: Upload userdata chunks C
-        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ac/*') != ''
+        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ac/*') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-ac
@@ -429,6 +437,7 @@ jobs:
             echo
             echo "| Step | Result |"
             echo "| --- | --- |"
+            echo "| boot_only | ${{ inputs.boot_only }} |"
             echo "| resolve & fetch | ${{ steps.status.outcome }} |"
             echo "| kernel + payload (normal) | ${{ steps.build-boot.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
