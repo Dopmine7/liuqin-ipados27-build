@@ -136,6 +136,7 @@ kernel_args = [
   "backlight=1",
   "smp=1",
   "log=1",
+  "debug=0x14e",
   # macOS verbose-text-console only draws kernel log on panel when vc-text=1
   # (otherwise kPEGraphicsMode: no text at all). Diagnostic: also enable panic screen.
   "vc-text=1",

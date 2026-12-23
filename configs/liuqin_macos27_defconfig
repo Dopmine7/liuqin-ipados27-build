@@ -1,13 +1,13 @@
 # Full macOS 27.3 (26C5035r) for Xiaomi Pad 6 Pro (liuqin, SM8475, arm64e).
 # SourceStorage + ShengUfs root windows (owner-verified OS/SystemOS/App), Data seed mount.
 CONFIG_XNU_BUILD_ARCHIVES=y
-# UniXNU builds a native 4 KiB baseline kernel; macOS 27.3 binaries and
-# dyld_shared_cache_arm64e carry 16 KiB-page CodeDirectories (pageSize=14).
-# XNU_NATIVE_CS_HASH_CACHE authenticates whole 16 KiB blocks against the original
-# CodeDirectory and derives 4 KiB page hashes, so cs_validate_codedirectory accepts
-# pageSize=14 and cs_validate_page can verify 4 KiB pages (otherwise EBADEXEC 85
-# "disallowing unsupported code signature page shift: 14" kills dyld/launchd).
-CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
+# macOS 27.3 binaries, dyld_shared_cache_arm64e and swap/APFS paths assume
+# 16 KiB CPU pages. UniXNU main (6a8a3639) supports XNU_ARM64_16K_PAGES=1;
+# match the known-working sheng macOS 27.3 profile (16K native, no 4K CS hash
+# cache bridge). Fixes "disallowing unsupported code signature page shift: 14"
+# and the pre-launchd swapfile/APFS mount stall.
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
