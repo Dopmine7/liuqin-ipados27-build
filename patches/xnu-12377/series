@@ -12,7 +12,6 @@ zzzzzzzzzzz-sheng-edge-matrix.patch
 vmwait-dyld-pager-source-release.patch
 liuqin-appsync-runtime.patch
 sheng-appsync-user-trust.patch
-sheng-wifi-association-event.patch
 # verbose-text-console.patch omitted on macos27: os profile already applies
 # identical macos-verbose-text-console.patch (same diff, different basename
 # so builder dedupe misses it; second apply fails on serial_console.c/pe_init.c).
