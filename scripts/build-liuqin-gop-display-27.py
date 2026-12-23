@@ -540,6 +540,33 @@ extern "C" __attribute__((weak, visibility("hidden"))) void liuqin_wifi_start_op
 // that will never start. The sleep hook pointer stays null, as BootLog.c initializes it.
 extern "C" __attribute__((weak, visibility("hidden"))) void boot_log_checkpoint(const char *) {}
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t boot_log_rounds = 1;
+// New GopFramebuffer/ArmCpu/AppleKeyStoreState/ShengSourceStorage weak_import hooks whose
+// board definitions live in the unlinked Adreno740/sheng archives: hidden weak defaults
+// reporting absent/false so callers take their no-GPU/no-vblank fallbacks in stage2.
+extern "C" __attribute__((weak, visibility("hidden"))) void native_adreno_arm_display_watch(uint32_t, uint32_t, uint32_t, bool) {}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_adreno_both_rings_fences(uint32_t *, uint32_t *, uint32_t *, uint32_t *) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_adreno_disarm_display_watch(void) {}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_adreno_register_display_wake(void (*)(void *), void *) {}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_adreno_ring_done_lockfree(uint32_t *, uint32_t *) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_adreno_scanout_released(void) {}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_adreno_surface_fence(uint64_t, uint64_t, uint64_t, void *) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_aks_call_detail(uint32_t, uint32_t, uint64_t, int32_t) {}
+extern "C" __attribute__((weak, visibility("hidden"))) int native_aks_per_user_not_found(void) {return -1;}
+extern "C" __attribute__((weak, visibility("hidden"))) int native_aks_soft_screen_lock(void) {return -1;}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_retain_ubwc_companion(uint64_t, void **, uint32_t *, uint32_t *, uint32_t *, uint32_t *) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) void native_dpu_set_scanout_slot(unsigned, uint64_t) {}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_ubwc_companion_matches(uint64_t, const void *, bool) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_ubwc_ready(void) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_external_display_active(void) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) int native_ufs_store_readv(void *, uint64_t, uint64_t, void *) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_display_standby_notify(bool) {}
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_display_standby_wait_awake(void) {}
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_dpu_vblank_arm(bool) {}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t sheng_dpu_vblank_last_abs(void) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) int sheng_dpu_vblank_register(void (*)(void *), void *) {return -1;}
+extern "C" __attribute__((weak, visibility("hidden"))) void sheng_gpu_note_display_wait(void) {}
+extern "C" __attribute__((weak, visibility("hidden"))) bool sheng_sched_has_active_gpu_render(void) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t sheng_system_sleeping = 0;
 extern "C" __attribute__((weak, visibility("hidden"))) void (*arm64_platform_sleep_hook)(int) = nullptr;
 static IOLock *gLiuqinGccLock = nullptr, *gLiuqinSmmuLock = nullptr;
 static IOLock *liuqinGetLock(IOLock **slot) {
