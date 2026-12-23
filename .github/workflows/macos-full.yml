@@ -17,6 +17,10 @@ on:
         description: "macOS local admin auto-login account NAME:PASSWORD"
         required: false
         default: "tristan:liuqin"
+      data_volume_uuid:
+        description: "Reuse an existing Data seed volume UUID (empty: generate a new one)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -248,9 +252,15 @@ jobs:
           echo "Data size: ${DATA_GIB} GiB"
           mkdir -p build/data-seed
           rm -f build/data-seed/data.dbr
+          UUID_ARGS=()
+          DATA_UUID="${{ inputs.data_volume_uuid }}"
+          if [ -n "$DATA_UUID" ]; then
+            UUID_ARGS+=(--volume-uuid "$DATA_UUID")
+            echo "Reusing Data volume UUID: $DATA_UUID"
+          fi
           sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" \
             "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
-            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login
+            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login "${UUID_ARGS[@]}"
           sudo -n chown -R "$(id -u):$(id -g)" build/data-seed
           ls -la build/data-seed
           df -h "$GITHUB_WORKSPACE"

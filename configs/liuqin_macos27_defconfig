@@ -1,6 +1,10 @@
 # Full macOS 27.3 (26C5035r) for Xiaomi Pad 6 Pro (liuqin, SM8475, arm64e).
 # SourceStorage + ShengUfs root windows (owner-verified OS/SystemOS/App), Data seed mount.
 CONFIG_XNU_BUILD_ARCHIVES=y
+# macOS 27.3 dyld_shared_cache_arm64e is a 16 KiB-page layout; a 4 KiB kernel gives
+# 4 KiB userspace (commpage shift 12) and dyld refuses the cache ("no dyld cache").
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
