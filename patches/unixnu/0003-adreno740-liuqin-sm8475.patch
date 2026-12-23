@@ -1,7 +1,9 @@
+diff --git a/components.toml b/components.toml
+index 1675ac2..5f53c8b 100644
 --- a/components.toml
 +++ b/components.toml
-@@ -89,11 +89,11 @@
- os_abi = ["ipados-17.7.11-21H461"]
+@@ -89,11 +89,11 @@ hardware = ["Adreno 740", "SM8550"]
+ os_abi = ["ipados-17.7.11-21H461", "ipados-27.0.1-24A446", "macos-27.3-26C5035r"]
  board_dependencies = ["ZAP firmware", "GPU power policy", "reserved memory"]
  verified_devices = ["sheng"]
 -dependencies = ["Sm8550Platform", "AdrenoPM4", "AdrenoFirmware", "ArmSmmu4K"]
