@@ -568,6 +568,11 @@ extern "C" __attribute__((weak, visibility("hidden"))) void sheng_gpu_note_displ
 extern "C" __attribute__((weak, visibility("hidden"))) bool sheng_sched_has_active_gpu_render(void) {return false;}
 extern "C" __attribute__((weak, visibility("hidden"))) volatile uint32_t sheng_system_sleeping = 0;
 extern "C" __attribute__((weak, visibility("hidden"))) void (*arm64_platform_sleep_hook)(int) = nullptr;
+// ArmCpu::start weak_imports the PSCI idle hooks and only installs them under
+// armcpu-psci-idle; no board XNU patch defines them here, so null weak defaults
+// keep the DEVELOPMENT kernel link satisfied and idle on the WFI fallback.
+extern "C" __attribute__((weak, visibility("hidden"))) int (*arm64_platform_idle_enter_hook)(int, int, int (*)(void)) = nullptr;
+extern "C" __attribute__((weak, visibility("hidden"))) void (*arm64_platform_idle_resume_hook)(int) = nullptr;
 static IOLock *gLiuqinGccLock = nullptr, *gLiuqinSmmuLock = nullptr;
 static IOLock *liuqinGetLock(IOLock **slot) {
     IOLock *lock = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
