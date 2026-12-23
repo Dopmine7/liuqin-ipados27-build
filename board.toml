@@ -121,7 +121,7 @@ loader = "firmware"
 title = "macOS 27.3 (liuqin, stage3 boot bring-up)"
 dram_size = "0x80000000"
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
-panic_screen = false
+panic_screen = true
 kernel_args = [
   "kt_fixed_zones=120",
   "-no_slto_panic",
@@ -131,7 +131,10 @@ kernel_args = [
   "backlight=1",
   "smp=1",
   "log=1",
-  "build-tag=liuqin-macos27-stage3",
+  # macOS verbose-text-console only draws kernel log on panel when vc-text=1
+  # (otherwise kPEGraphicsMode: no text at all). Diagnostic: also enable panic screen.
+  "vc-text=1",
+  "build-tag=liuqin-macos27-stage3d",
   "disable-watchdogd=1",
   "lite=1",
 ]
