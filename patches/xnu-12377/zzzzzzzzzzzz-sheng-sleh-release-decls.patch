@@ -1,0 +1,25 @@
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+index 9ef8552..006d2a5 100644
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -747,6 +747,11 @@ sleh_get_preemption_level(void)
+ }
+ #endif // MACH_ASSERT
+ 
++/* RELEASE fileset: proc_pid is declared in vm/vm_protos.h only for DEVELOPMENT/DEBUG, and
++ * set_saved_state_pc exists only with CONFIG_DTRACE/CONFIG_XNUPOST (HAS_SET_SAVED_STATE_PC);
++ * the guard below only rewrites a user64 state, so set_user_saved_state_pc is the right setter. */
++struct proc;
++extern int proc_pid(struct proc *);
+ TUNABLE(bool, bt_h4_pacfix, "bt-h4-pacfix", true);
+ volatile uint64_t bt_h4_pacfix_count = 0;
+ 
+@@ -807,7 +812,7 @@ bt_try_guard_h4_prestop_pac_fail(arm_saved_state_t *state)
+ 	}
+ 
+ 	uint64_t count = os_atomic_inc(&bt_h4_pacfix_count, relaxed);
+-	set_saved_state_pc(state, lr);
++	set_user_saved_state_pc(state, (register_t)lr);
+ 	printf("[bt-h4-pacfix] guarded bluetoothd[%d] H4 NULL pre-stop PAC fault at pc=0x%llx -> ret lr=0x%llx (count=%llu)\n",
+ 	    proc_pid(p), (unsigned long long)pc, (unsigned long long)lr, (unsigned long long)count);
+ 	return true;
