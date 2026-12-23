@@ -21,10 +21,15 @@ extern "C" IOReturn unixnu_armcpu_spi_mask_refuse(uint32_t, bool)
 {
     return kIOReturnUnsupported;
 }
+// macOS 27.3 XNU already exports ml_static_mfree_prepare from
+// osfmk/machine_routines.o; the iPadOS payload-addon-release patch does not,
+// so only provide this refusing stub when building for the iOS target.
+#if !defined(TARGET_OS_OSX) || !TARGET_OS_OSX
 extern "C" bool ml_static_mfree_prepare(vm_offset_t, vm_size_t)
 {
     return false;
 }
+#endif
 
 extern kmod_info_t g_kernel_kmod_info;
 extern "C" void source_storage_base_init(void) __asm__("__GLOBAL__sub_I_IOBlockStorageDevice.cpp");
