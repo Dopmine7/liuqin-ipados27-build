@@ -1,0 +1,424 @@
+name: macOS 27.3 Full (liuqin)
+
+# Full macOS 27.3 (26C5035r) install pipeline for Xiaomi Pad 6 Pro (liuqin, SM8475):
+#   IPSW root windows (OS/SystemOS/App) via HTTP Range -> owner root policies -> Data seed
+#   -> SourceStorage kernel/payload (boot-shims addon) -> boot.img / boot-first.img
+#   -> SHNGROOT userdata image (3 windows + .vroot hash tables).
+# Nothing is flashed here: artifacts are downloaded and written by the user.
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_gib:
+        description: "Data volume size GiB (empty: board.toml payload.runtime.data_gib)"
+        required: false
+        default: ""
+      account:
+        description: "macOS local admin auto-login account NAME:PASSWORD"
+        required: false
+        default: "tristan:liuqin"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liuqin-macos-full-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  full:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Select newest Xcode 26 SDK
+        run: |
+          XCODE_DIR=$(ls -d /Applications/Xcode_26*.app/Contents/Developer /Applications/Xcode.app/Contents/Developer 2>/dev/null | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XCODE_DIR" >> "$GITHUB_ENV"
+          echo "Using DEVELOPER_DIR=$XCODE_DIR"
+
+      - name: Check out UniXNU-liuqin (device repo)
+        uses: actions/checkout@v4
+        with:
+          path: device
+          persist-credentials: false
+
+      - name: Stage vendored SM8475 SoC repository
+        run: |
+          rm -rf UniXNU-sm8475-common
+          cp -R device/soc/sm8475 UniXNU-sm8475-common
+          ls -la UniXNU-sm8475-common
+
+      - name: Check out UniXNU/UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 8542980d02b4d2cc5c32ee3542de1760b2562aac
+          submodules: recursive
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Apply device-side UniXNU patches (v4 initrd FAT scanner & nm fix)
+        working-directory: UniXNU
+        run: |
+          shopt -s nullglob
+          for patch in ../device/patches/unixnu/*.patch; do
+            echo "Applying $(basename "$patch")"
+            git apply "$patch"
+          done
+
+      - name: Check out UniXNU/uefi-sheng
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: b303410c8e401fc9419ae65a024356ed09a438ef
+          path: uefi-sheng
+          persist-credentials: false
+
+      - name: Initialize uefi-sheng submodules (excluding Binaries)
+        working-directory: uefi-sheng
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')
+          echo "::add-mask::$auth"
+          GITHUB_AUTH_HEADER="AUTHORIZATION: basic $auth" \
+            git --config-env=http.https://github.com/.extraheader=GITHUB_AUTH_HEADER \
+            submodule update --init --depth 1 -- \
+            Common/Mu Common/Mu_OEM_Sample Mu_Basecore Silicium-ACPI \
+            Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
+
+      - name: Install liuqinPkg firmware overlay
+        run: |
+          UNIXNU_UEFI="$GITHUB_WORKSPACE/uefi-sheng" \
+          UNIXNU_DEVICE="$GITHUB_WORKSPACE/device" \
+          python3 device/scripts/prepare-uefi-overlay.py
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install host tools
+        run: |
+          brew install llvm lld mtools dtc nasm glslang bison shaderc spirv-tools blacktop/tap/ipsw openssl@3 pkgconf
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Report toolchain and disk
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          python3 --version
+          command -v aea || ls -l /usr/bin/aea || true
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Resolve configuration and fetch sources
+        id: status
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig liuqin_macos27_defconfig -D ../device
+          ./unixnu fetch -D ../device
+          ./unixnu status --json -D ../device | tee "$RUNNER_TEMP/status.json"
+          ./unixnu tree -D ../device
+
+      - name: Build liuqin.dtb
+        working-directory: device
+        run: python3 scripts/build-liuqin-dtb.py
+
+      - name: Materialize macOS root images and sign owner root policies
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, plistlib, re, shutil, subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser as cli_parser
+          from unixnu.config import Context
+          from unixnu.ipsw import Ipsw
+          from unixnu.util import sha256_file
+
+          ctx = Context(cli_parser().parse_args(['status', '-D', '../device']))
+          source = Ipsw(ctx)
+          cache = pathlib.Path(source.cache)
+          cache.mkdir(parents=True, exist_ok=True)
+          work, tree = pathlib.Path(ctx.work), pathlib.Path(ctx.tree)
+          print('work', work)
+          print('tree', tree)
+
+          def raw_disk(dmg, raw, total):
+              out = subprocess.run(['hdiutil', 'attach', '-nomount', '-readonly', '-noverify', '-noautofsck', str(dmg)],
+                                   capture_output=True, text=True, check=True).stdout
+              dev = None
+              for line in out.splitlines():
+                  m = re.match(r'(/dev/disk\d+)\s', line)
+                  if m:
+                      dev = m.group(1)
+                      break
+              if dev is None:
+                  raise SystemExit(f'cannot attach {dmg}')
+              rawdev = dev.replace('/dev/disk', '/dev/rdisk')
+              done = 0
+              try:
+                  with open(raw, 'wb') as target, open(rawdev, 'rb', buffering=0) as handle:
+                      while done < total:
+                          block = handle.read(min(8 << 20, total - done))
+                          if not block:
+                              raise SystemExit(f'short read at {done}/{total}')
+                          target.write(block)
+                          done += len(block)
+              finally:
+                  subprocess.run(['hdiutil', 'detach', dev], capture_output=True)
+              return done
+
+          info = {}
+          for window in ctx.board['userdata']['windows']:
+              name, component = window['name'], window['component']
+              pin = ctx.board['root'][name.lower() + '_image_sha256']
+              raw = cache / f'{name}.raw.dmg'
+              dmg = pathlib.Path(source.disk_image(component))
+              if not raw.is_file() or sha256_file(raw) != pin:
+                  raw.unlink(missing_ok=True)
+                  if sha256_file(dmg) == pin:
+                      print(f'{name}: image file is already the raw window, copying')
+                      shutil.copyfile(dmg, raw)
+                  else:
+                      meta = plistlib.loads(subprocess.run(['hdiutil', 'imageinfo', '-plist', str(dmg)],
+                                                           capture_output=True, check=True).stdout)
+                      total = meta['Size Information']['Total Bytes']
+                      print(f'{name}: attaching {dmg} ({total} bytes raw disk)')
+                      part = raw.with_suffix('.partial')
+                      raw_disk(dmg, part, total)
+                      if sha256_file(part) != pin:
+                          raise SystemExit(f'{name}: raw disk sha256 {sha256_file(part)} != profile pin {pin}')
+                      part.replace(raw)
+              if sha256_file(raw) != pin:
+                  raise SystemExit(f'{name}: {raw} differs from the profile pin')
+              info[name] = {'raw': str(raw), 'dmg': str(dmg)}
+              print(f'{name}: window ready {raw.stat().st_size} bytes -> {raw}')
+
+          pathlib.Path('build').mkdir(exist_ok=True)
+          pathlib.Path('build/macos-root-images.json').write_text(json.dumps(info, indent=2) + '\n')
+
+          policy_out = pathlib.Path('../device/scripts/policies/macos-27.3-26C5035r').resolve()
+          shutil.rmtree(policy_out, ignore_errors=True)
+          args = [sys.executable, 'scripts/make-root-policies.py', '--tree', str(tree), '--output', str(policy_out)]
+          for name, entry in info.items():
+              args += ['--window', f'{name}={entry["raw"]}:{ctx.board["root"][name.lower() + "_volume_uuid"]}']
+          print('make-root-policies', ' '.join(args))
+          subprocess.run(args, check=True)
+          for name in info:
+              header = policy_out / name / 'manifest.header.bin'
+              if not header.is_file() or header.stat().st_size != 544:
+                  raise SystemExit(f'{name}: signed policy header missing after make-root-policies')
+              if not (policy_out / name / 'trusted-key.bin').is_file():
+                  raise SystemExit(f'{name}: trusted-key.bin missing')
+          print('owner root policies ready:', sorted(p.name for p in policy_out.iterdir()))
+          PY
+
+      - name: Create macOS Data seed (skip setup, auto-login account)
+        working-directory: UniXNU
+        env:
+          ACCOUNT: ${{ inputs.account }}
+        run: |
+          set -euo pipefail
+          TREE="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27/tree"
+          test -f "$TREE/scripts/make-macos-data-seed.py"
+          OS_IMAGE=$(python3 -c "import json;print(json.load(open('build/macos-root-images.json'))['OS']['dmg'])")
+          DATA_GIB="${{ inputs.data_gib }}"
+          if [ -z "$DATA_GIB" ]; then
+            DATA_GIB=$(python3 -c "import tomllib;print(tomllib.load(open('../device/board.toml','rb'))['payload']['runtime']['data_gib'])")
+          fi
+          echo "OS image: $OS_IMAGE"
+          echo "Data size: ${DATA_GIB} GiB"
+          mkdir -p build/data-seed
+          rm -f build/data-seed/data.dbr
+          sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" \
+            "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
+            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login
+          sudo -n chown -R "$(id -u):$(id -g)" build/data-seed
+          ls -la build/data-seed
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Build kernel, payload and boot.img
+        id: build-boot
+        working-directory: UniXNU
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+        run: |
+          set -euo pipefail
+          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          CHIP="${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
+          SEED="$PWD/build/data-seed/data.dbr"
+          ./unixnu build kernel payload -D ../device --uefi ../uefi-sheng \
+            --data-ramdisk "$SEED" --unique-chip-id "$CHIP"
+          ./unixnu build package -D ../device
+          ./unixnu build firmware -D ../device --uefi ../uefi-sheng
+          ./unixnu bootimg -D ../device --uefi ../uefi-sheng --dtb ../device/build/liuqin/liuqin.dtb
+          mkdir -p "$WORK/dist"
+          cp "$WORK/boot/boot.img" "$WORK/dist/boot.img"
+          cp "$WORK/boot/boot.json" "$WORK/dist/boot-normal.json"
+          cp "$WORK/payload/payload.json" "$WORK/dist/payload.json"
+          cp "$WORK/kernel/kernel.json" "$WORK/dist/kernel.json"
+          ls -lh "$WORK/dist"
+
+      - name: Build first-boot image (data-reset=1)
+        working-directory: UniXNU
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+        run: |
+          set -euo pipefail
+          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          CHIP="${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
+          SEED="$PWD/build/data-seed/data.dbr"
+          ./unixnu build payload -D ../device --uefi ../uefi-sheng \
+            --data-ramdisk "$SEED" --unique-chip-id "$CHIP" --kernel-arg data-reset=1
+          ./unixnu bootimg -D ../device --uefi ../uefi-sheng \
+            --dtb ../device/build/liuqin/liuqin.dtb -o "$WORK/dist/boot-first.img"
+          cp "$WORK/dist/boot.json" "$WORK/dist/boot-first.json"
+          cp "$WORK/payload/payload.json" "$WORK/dist/payload-first.json"
+          ls -lh "$WORK/dist"
+
+      - name: Build userdata image (root windows + .vroot tables)
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          TREE="$WORK/tree"
+          ls -l "$TREE/build/verified-root-OS/hashes.bin" "$TREE/build/verified-root-SystemOS/hashes.bin" "$TREE/build/verified-root-App/hashes.bin"
+          ./unixnu build userdata -D ../device \
+            --object "OS.vroot=$TREE/build/verified-root-OS/hashes.bin" \
+            --object "SystemOS.vroot=$TREE/build/verified-root-SystemOS/hashes.bin" \
+            --object "App.vroot=$TREE/build/verified-root-App/hashes.bin"
+          cp "$WORK/userdata/userdata-root.json" "$WORK/dist/userdata-root.json"
+          ls -lh "$WORK/userdata"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Split userdata into upload-sized chunks
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          IMG="$WORK/userdata/userdata-root.img"
+          test -f "$IMG"
+          PARTS="$WORK/userdata/parts"
+          rm -rf "$PARTS"
+          mkdir -p "$PARTS/aa" "$PARTS/ab" "$PARTS/ac"
+          split -b 1900m -d -a 2 "$IMG" "$PARTS/chunk-"
+          i=0
+          for part in "$PARTS"/chunk-*; do
+            if [ "$i" -lt 4 ]; then mv "$part" "$PARTS/aa/"
+            elif [ "$i" -lt 8 ]; then mv "$part" "$PARTS/ab/"
+            else mv "$part" "$PARTS/ac/"; fi
+            i=$((i + 1))
+          done
+          echo "chunks=$i"
+          cp "$WORK/userdata/userdata-root.json" "$PARTS/aa/"
+          (cd "$PARTS" && shasum -a 256 aa/* ab/* ac/* 2>/dev/null || true) > "$PARTS/aa/SHA256SUMS.txt"
+          cat "$PARTS/aa/SHA256SUMS.txt"
+          ls -lh "$PARTS/aa" "$PARTS/ab" "$PARTS/ac"
+
+      - name: Upload boot images and reports
+        if: always() && hashFiles('UniXNU/out/liuqin/*/*/dist/boot.img') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-boot
+          path: |
+            UniXNU/out/liuqin/*/*/dist/boot.img
+            UniXNU/out/liuqin/*/*/dist/boot-first.img
+            UniXNU/out/liuqin/*/*/dist/boot-normal.json
+            UniXNU/out/liuqin/*/*/dist/boot-first.json
+            UniXNU/out/liuqin/*/*/dist/payload.json
+            UniXNU/out/liuqin/*/*/dist/payload-first.json
+            UniXNU/out/liuqin/*/*/dist/kernel.json
+            UniXNU/out/liuqin/*/*/dist/userdata-root.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload signed root policies
+        if: always() && hashFiles('device/scripts/policies/macos-27.3-26C5035r/OS/manifest.header.bin') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-policies
+          path: device/scripts/policies/macos-27.3-26C5035r/**
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload userdata chunks A
+        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/aa/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-userdata-aa
+          path: UniXNU/out/liuqin/*/*/userdata/parts/aa/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload userdata chunks B
+        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ab/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-userdata-ab
+          path: UniXNU/out/liuqin/*/*/userdata/parts/ab/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload userdata chunks C
+        if: always() && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ac/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-userdata-ac
+          path: UniXNU/out/liuqin/*/*/userdata/parts/ac/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Print failure logs inline
+        if: failure()
+        working-directory: UniXNU
+        run: |
+          for f in $(find out/liuqin -name '*.log' | sort); do
+            echo "=== $f (tail) ==="
+            tail -n 40 "$f"
+          done
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-full-logs
+          path: |
+            ${{ runner.temp }}/status.json
+            UniXNU/out/liuqin/*/*/logs/*.log
+            UniXNU/out/liuqin/*/*/kernel/*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Clean Apple inputs
+        if: always()
+        run: rm -rf UniXNU/out/ipsw UniXNU/out/feeds UniXNU/out/liuqin/*/*/userdata/userdata-root.img UniXNU/out/liuqin/*/*/tree/.cache/firmware
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Xiaomi Pad 6 Pro (liuqin, SM8475) — macOS 27.3 (26C5035r) full build"
+            echo
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| resolve & fetch | ${{ steps.status.outcome }} |"
+            echo "| kernel + payload (normal) | ${{ steps.build-boot.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

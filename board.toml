@@ -27,9 +27,11 @@ include = [
   "ArmCpu",
   "XnuPrelink",
   "DarwinBoot",
+  "ShengUfs",
   "GopFramebuffer",
   "QcomGeniSpi",
   "QcaBluetooth",
+  "RamBlock",
   "AppleKeyStoreState",
 ]
 
@@ -41,6 +43,9 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
+  "component:ShengUfs",
+  "build-sheng-source-storage.py --policy-dir scripts/policies/macos-27.3-26C5035r",
+  "component:RamBlock",
   "component:AppleKeyStoreState",
   "build-liuqin-gop-display-27.py",
   "build-fileset-release-reference.py --tree . --lto",
@@ -111,14 +116,14 @@ dtb_node = [
 
 [payload]
 volume = "LIUQINESP"
-size_mib = 160
+# macOS kernel collection + Data seed + boot-shims addon (under 256 MiB fastboot budget)
+size_mib = 224
 timeout = 1
-# kernel-only: no owner root policies yet (CONFIG_XNU_SOURCE_STORAGE=n);
-# a non-empty root_policies makes kernel preflight require signed
-# macos-27.3 policy files that do not exist. Restore when root is built.
-root_policies = ""
+# Owner-signed root policy bundle produced by build-sheng-source-storage.py from the
+# three verified windows (OS / SystemOS / App); required by CONFIG_XNU_SOURCE_STORAGE=y.
+root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
 loader = "firmware"
-title = "macOS 27.3 (liuqin, stage3 boot bring-up)"
+title = "macOS 27.3 (liuqin)"
 dram_size = "0x80000000"
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
 panic_screen = true
@@ -134,20 +139,31 @@ kernel_args = [
   # macOS verbose-text-console only draws kernel log on panel when vc-text=1
   # (otherwise kPEGraphicsMode: no text at all). Diagnostic: also enable panic screen.
   "vc-text=1",
-  "build-tag=liuqin-macos27-stage3d",
+  # Storage stack: SM8475 ShengUfs source storage world, owner-verified root windows, persistent Data.
+  "native-source-storage=1",
+  "native-ufs-root=1",
+  "data-persist=2",
+  "aks=1",
+  "aks-sls=3",
+  # boot-shims addon (owner apfs_boot_util) + addon staging on Data.
+  "gpu-addon=1",
+  "apfs-boot-shim=1",
+  "build-tag=liuqin-macos27-full",
   "disable-watchdogd=1",
-  "lite=1",
 ]
 
 [payload.runtime]
-# stage3: no Data/trust/addon yet; runtime generation (IPSW images) stays off
-# until root stage. enabled=false makes payload skip runtime.prepare.
-enabled = false
+# full macOS: trust bundle from the IPSW trust caches + boot-shims addon; Data seed is
+# created beforehand (make-macos-data-seed.py) and bound into the kernel configuration.
+enabled = true
 tool = "scripts/build-boot-runtime.py"
 target = "macos27"
 build = "26C5035r"
+data_seed_tool = "scripts/make-macos-data-seed.py"
 data_gib = 440
 skip_setup = true
+gpu_addon = false
+boot_shims = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 
 [payload.runtime.launchd_job_environment."com.apple.iconservices.iconservicesagent"]
@@ -168,8 +184,8 @@ owned_memory_size = "0x180000000"
 owned_memory_excluded_ranges = 64
 owned_memory_outside_ranges = 64
 owned_memory_outside_reserved = ["0x80000000:0x80000000"]
-packed_data_ramdisk = false
-persistent_data = false
+packed_data_ramdisk = true
+persistent_data = true
 unique_chip_id = "required"
 
 [adt.product.string]
