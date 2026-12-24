@@ -114,6 +114,14 @@ dtb_node = [
   ] },
 ]
 
+[bootimg.image]
+# Qualcomm ABL rejects fastboot boot when the Android v4 ramdisk exceeds the
+# boot slot (boot_a/boot_b = 192 MiB). Pack the 224 MiB payload into UNXNFAT1
+# chunks and embed it in the kernel span, leaving the Android ramdisk slot
+# empty; UniXNURamDiskDxe reads the embedded UNXNFAT1 payload directly.
+ramdisk_compression = "uefi-chunks"
+embed_ramdisk_in_kernel = true
+
 [payload]
 volume = "LIUQINESP"
 # macOS kernel collection + Data seed + boot-shims addon (under 256 MiB fastboot budget)
