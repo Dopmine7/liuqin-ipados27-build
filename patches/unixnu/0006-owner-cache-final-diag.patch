@@ -1,0 +1,49 @@
+--- a/patches/xnu-12377/offline-owner-systemos-mount.patch
++++ b/patches/xnu-12377/offline-owner-systemos-mount.patch
+@@ -33,6 +33,23 @@
+ +volatile dev_t native_owner_cache_mounted_device = NODEV;
+ +char native_owner_cache_device_path[64];
+ +void native_owner_cache_checkpoint(int, int);
+++char native_owner_cache_final_diag[512];
+++__attribute__((noinline)) void
+++native_owner_cache_final_probe(void)
+++{
+++	vnode_t vp = NULLVP;
+++	int cache_err = vnode_lookup("/System/Library/dyld/dyld_shared_cache_arm64e", 0, &vp, vfs_context_current());
+++	if (vp) vnode_put(vp);
+++	vp = NULLVP;
+++	int lib_err = vnode_lookup("/usr/lib/libSystem.B.dylib", 0, &vp, vfs_context_current());
+++	if (vp) vnode_put(vp);
+++	snprintf(native_owner_cache_final_diag, sizeof(native_owner_cache_final_diag),
+++	    "OWNER_DIAG st=%d sts=%d mnt=%d ro=%d un=%d mf=0x%llx dy=0x%llx cache=%d lib=%d",
+++	    native_owner_cache_stage, native_owner_cache_status, native_owner_cache_mount_status,
+++	    native_owner_cache_readonly, native_owner_cache_native_union,
+++	    native_owner_cache_actual_mount_flags, native_owner_cache_dyld_flags,
+++	    cache_err, lib_err);
+++}
+ +__attribute__((noinline)) void
+ +native_owner_cache_checkpoint(int status, int authorized)
+ +{
+--- a/patches/xnu-12377/zzz-boot-progress.patch
++++ b/patches/xnu-12377/zzz-boot-progress.patch
+@@ -92,6 +92,9 @@
+ +	boot_progress_stage("Data mount enter");
+  	int data_error = native_owner_data_prepare(p, (user_addr_t)scratch_addr);
+ +	boot_progress_stage("Data mount returned");
+++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+++	native_owner_cache_final_probe();
+++#endif
+  	if (data_error) panic("offline scratch Data mount failed: %d", data_error);
+ +#if defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
+ +	extern int sheng_boot_watchdog_policy(void *, uint64_t);
+@@ -141,6 +144,10 @@
+ +#endif
+  
+  	if (p == initproc) {
+++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+++		extern char native_owner_cache_final_diag[512];
+++		printf("%s\n", native_owner_cache_final_diag);
+++#endif
+  		if (strnstr(p->p_name, "preinit", sizeof(p->p_name))) {
+ @@ -2002,6 +2007,7 @@ proc_handle_critical_exit(proc_t p, int rv)
+  	} else {
