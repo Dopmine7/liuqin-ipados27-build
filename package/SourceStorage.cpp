@@ -69,8 +69,14 @@ static void boot_log_check(void *, wait_result_t)
         const uint32_t now = boot_log_rounds;
         still = now == last ? still + 1 : 0;
         last = now;
-        if (still >= 20)
-            panic("SourceStorage: log writer stalled for 20 s after %u rounds (errors %u)", now, boot_log_errors);
+        // The SHLOG001 writer is a diagnostic channel, not a boot dependency:
+        // contending with APFS UFS I/O can stall it long enough to mask real
+        // progress. Report the stall instead of panicking the whole boot.
+        if (still >= 60) {
+            printf("SourceStorage: log writer stalled for 60 s after %u rounds (errors %u); continuing\n",
+                   now, boot_log_errors);
+            return;
+        }
     }
 }
 
