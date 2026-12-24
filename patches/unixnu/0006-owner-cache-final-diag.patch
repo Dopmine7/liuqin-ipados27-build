@@ -1,6 +1,17 @@
+diff --git a/patches/xnu-12377/offline-owner-systemos-mount.patch b/patches/xnu-12377/offline-owner-systemos-mount.patch
+index b777147..7cd957b 100644
 --- a/patches/xnu-12377/offline-owner-systemos-mount.patch
 +++ b/patches/xnu-12377/offline-owner-systemos-mount.patch
-@@ -33,6 +33,23 @@
+@@ -2,7 +2,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+ index c3f9fca2..9969eb6f 100644
+ --- a/bsd/kern/kern_exec.c
+ +++ b/bsd/kern/kern_exec.c
+-@@ -7940,8 +7940,256 @@ create_unix_stack(vm_map_t map, load_result_t* load_result,
++@@ -7940,8 +7940,274 @@ create_unix_stack(vm_map_t map, load_result_t* load_result,
+   *		word width of the kernel. Once the self-exec completes, the
+   *		initproc might be different.
+   */
+@@ -33,6 +33,23 @@ index c3f9fca2..9969eb6f 100644
  +volatile dev_t native_owner_cache_mounted_device = NODEV;
  +char native_owner_cache_device_path[64];
  +void native_owner_cache_checkpoint(int, int);
@@ -24,19 +35,73 @@
  +__attribute__((noinline)) void
  +native_owner_cache_checkpoint(int status, int authorized)
  +{
+@@ -165,6 +182,7 @@ index c3f9fca2..9969eb6f 100644
+ +	native_owner_cache_authorized = cache_authorized;
+ +	native_owner_cache_status = error;
+ +	native_owner_cache_checkpoint(error, cache_authorized);
+++	native_owner_cache_final_probe();
+ +	return error;
+ +}
+ +#endif
+@@ -260,7 +278,7 @@ index c3f9fca2..9969eb6f 100644
+  {
+  	int retval[2];
+  	int error;
+-@@ -8013,7 +8261,7 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path)
++@@ -8013,7 +8279,7 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path)
+  	 */
+  	init_exec_args.fname = argv0;
+  	init_exec_args.argp = scratch_addr;
+@@ -269,7 +287,7 @@ index c3f9fca2..9969eb6f 100644
+  
+  	/*
+  	 * So that init task is set with uid,gid 0 token
+-@@ -8081,6 +8329,15 @@ load_init_program(proc_t p)
++@@ -8081,6 +8347,15 @@ load_init_program(proc_t p)
+  
+  	(void) mach_vm_allocate_kernel(map, &scratch_addr, map_page_size,
+  	    VM_MAP_KERNEL_FLAGS_ANYWHERE());
+@@ -285,7 +303,7 @@ index c3f9fca2..9969eb6f 100644
+  #if CONFIG_MEMORYSTATUS
+  	(void) memorystatus_init_at_boot_snapshot();
+  #endif /* CONFIG_MEMORYSTATUS */
+-@@ -8106,7 +8363,7 @@ load_init_program(proc_t p)
++@@ -8106,7 +8381,7 @@ load_init_program(proc_t p)
+  
+  		if (is_release_suffix) {
+  			printf("load_init_program: attempting to load /sbin/launchd\n");
+@@ -294,7 +312,7 @@ index c3f9fca2..9969eb6f 100644
+  			if (!error) {
+  				return;
+  			}
+-@@ -8117,7 +8374,7 @@ load_init_program(proc_t p)
++@@ -8117,7 +8392,7 @@ load_init_program(proc_t p)
+  			strlcat(launchd_path, launchd_suffix, sizeof(launchd_path));
+  
+  			printf("load_init_program: attempting to load %s\n", launchd_path);
+@@ -303,7 +321,7 @@ index c3f9fca2..9969eb6f 100644
+  			if (!error) {
+  				return;
+  			} else if (error != ENOENT) {
+-@@ -8130,7 +8387,7 @@ load_init_program(proc_t p)
++@@ -8130,7 +8405,7 @@ load_init_program(proc_t p)
+  	error = ENOENT;
+  	for (i = 0; i < sizeof(init_programs) / sizeof(init_programs[0]); i++) {
+  		printf("load_init_program: attempting to load %s\n", init_programs[i]);
+diff --git a/patches/xnu-12377/zzz-boot-progress.patch b/patches/xnu-12377/zzz-boot-progress.patch
+index b74d7f5..be0d3a7 100644
 --- a/patches/xnu-12377/zzz-boot-progress.patch
 +++ b/patches/xnu-12377/zzz-boot-progress.patch
-@@ -92,6 +92,9 @@
- +	boot_progress_stage("Data mount enter");
-  	int data_error = native_owner_data_prepare(p, (user_addr_t)scratch_addr);
- +	boot_progress_stage("Data mount returned");
-++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
-++	native_owner_cache_final_probe();
-++#endif
-  	if (data_error) panic("offline scratch Data mount failed: %d", data_error);
- +#if defined(XNU_BOOT_PROGRESS) && XNU_BOOT_PROGRESS
- +	extern int sheng_boot_watchdog_policy(void *, uint64_t);
-@@ -141,6 +144,10 @@
+@@ -130,7 +130,7 @@ index b5633e45..b1ac3ad3 100644
+  /*
+   * Copyright (c) 2000-2016 Apple Inc. All rights reserved.
+   *
+-@@ -1989,7 +1990,11 @@ proc_handle_critical_exit(proc_t p, int rv)
++@@ -1989,7 +1990,15 @@ proc_handle_critical_exit(proc_t p, int rv)
+  	}
+  
+  	const char *prefix_str;
+@@ -141,8 +141,12 @@ index b5633e45..b1ac3ad3 100644
  +#endif
   
   	if (p == initproc) {
@@ -45,5 +110,17 @@
 ++		printf("%s\n", native_owner_cache_final_diag);
 ++#endif
   		if (strnstr(p->p_name, "preinit", sizeof(p->p_name))) {
- @@ -2002,6 +2007,7 @@ proc_handle_critical_exit(proc_t p, int rv)
+-@@ -2002,6 +2007,7 @@ proc_handle_critical_exit(proc_t p, int rv)
++@@ -2002,6 +2011,7 @@ proc_handle_critical_exit(proc_t p, int rv)
   	} else {
+  		/* For processes that aren't launchd, just use the process name and pid */
+  		snprintf(prefix_str_buf, sizeof(prefix_str_buf), "%s[%d] exited", p->p_name, proc_getpid(p));
+@@ -150,7 +154,7 @@ index b5633e45..b1ac3ad3 100644
+  		prefix_str = prefix_str_buf;
+  	}
+  
+-@@ -2037,6 +2043,10 @@ proc_prepareexit(proc_t p, int rv, boolean_t perf_notify)
++@@ -2037,6 +2047,10 @@ proc_prepareexit(proc_t p, int rv, boolean_t perf_notify)
+  	task_t task = proc_task(p);
+  
+  
