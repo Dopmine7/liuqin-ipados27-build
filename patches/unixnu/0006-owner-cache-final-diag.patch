@@ -1,5 +1,5 @@
 diff --git a/patches/xnu-12377/offline-owner-systemos-mount.patch b/patches/xnu-12377/offline-owner-systemos-mount.patch
-index b777147..7cd957b 100644
+index ada21b2..d7c5c82 100644
 --- a/patches/xnu-12377/offline-owner-systemos-mount.patch
 +++ b/patches/xnu-12377/offline-owner-systemos-mount.patch
 @@ -2,7 +2,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
@@ -7,14 +7,17 @@ index b777147..7cd957b 100644
  --- a/bsd/kern/kern_exec.c
  +++ b/bsd/kern/kern_exec.c
 -@@ -7940,8 +7940,256 @@ create_unix_stack(vm_map_t map, load_result_t* load_result,
-+@@ -7940,8 +7940,274 @@ create_unix_stack(vm_map_t map, load_result_t* load_result,
++@@ -7940,8 +7940,278 @@ create_unix_stack(vm_map_t map, load_result_t* load_result,
    *		word width of the kernel. Once the self-exec completes, the
    *		initproc might be different.
    */
-@@ -33,6 +33,23 @@ index c3f9fca2..9969eb6f 100644
+@@ -33,6 +33,26 @@ index c3f9fca2..9969eb6f 100644
  +volatile dev_t native_owner_cache_mounted_device = NODEV;
  +char native_owner_cache_device_path[64];
  +void native_owner_cache_checkpoint(int, int);
+++extern volatile int native_owner_data_status;
+++extern volatile int native_owner_data_stage;
+++extern volatile int native_owner_data_readonly;
 ++char native_owner_cache_final_diag[512];
 ++__attribute__((noinline)) void
 ++native_owner_cache_final_probe(void)
@@ -26,16 +29,16 @@ index b777147..7cd957b 100644
 ++	int lib_err = vnode_lookup("/usr/lib/libSystem.B.dylib", 0, &vp, vfs_context_current());
 ++	if (vp) vnode_put(vp);
 ++	snprintf(native_owner_cache_final_diag, sizeof(native_owner_cache_final_diag),
-++	    "OWNER_DIAG st=%d sts=%d mnt=%d ro=%d un=%d mf=0x%llx dy=0x%llx cache=%d lib=%d",
+++	    "OWNER_DIAG st=%d sts=%d mnt=%d ro=%d un=%d mf=0x%llx dy=0x%llx cache=%d lib=%d dst=%d dsg=%d dro=%d",
 ++	    native_owner_cache_stage, native_owner_cache_status, native_owner_cache_mount_status,
 ++	    native_owner_cache_readonly, native_owner_cache_native_union,
 ++	    native_owner_cache_actual_mount_flags, native_owner_cache_dyld_flags,
-++	    cache_err, lib_err);
+++	    cache_err, lib_err, native_owner_data_status, native_owner_data_stage, native_owner_data_readonly);
 ++}
  +__attribute__((noinline)) void
  +native_owner_cache_checkpoint(int status, int authorized)
  +{
-@@ -165,6 +182,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -165,6 +185,7 @@ index c3f9fca2..9969eb6f 100644
  +	native_owner_cache_authorized = cache_authorized;
  +	native_owner_cache_status = error;
  +	native_owner_cache_checkpoint(error, cache_authorized);
@@ -43,53 +46,61 @@ index b777147..7cd957b 100644
  +	return error;
  +}
  +#endif
-@@ -260,7 +278,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -251,6 +272,7 @@ index c3f9fca2..9969eb6f 100644
+ +done:
+ +	if (data_root) vnode_put(data_root);
+ +	native_owner_data_status = error;
+++	native_owner_cache_final_probe();
+ +	return error;
+ +}
+ +#endif
+@@ -260,7 +282,7 @@ index c3f9fca2..9969eb6f 100644
   {
   	int retval[2];
   	int error;
 -@@ -8013,7 +8261,7 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path)
-+@@ -8013,7 +8279,7 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path)
++@@ -8013,7 +8283,7 @@ load_init_program_at_path(proc_t p, user_addr_t scratch_addr, const char* path)
   	 */
   	init_exec_args.fname = argv0;
   	init_exec_args.argp = scratch_addr;
-@@ -269,7 +287,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -269,7 +291,7 @@ index c3f9fca2..9969eb6f 100644
   
   	/*
   	 * So that init task is set with uid,gid 0 token
 -@@ -8081,6 +8329,15 @@ load_init_program(proc_t p)
-+@@ -8081,6 +8347,15 @@ load_init_program(proc_t p)
++@@ -8081,6 +8351,15 @@ load_init_program(proc_t p)
   
   	(void) mach_vm_allocate_kernel(map, &scratch_addr, map_page_size,
   	    VM_MAP_KERNEL_FLAGS_ANYWHERE());
-@@ -285,7 +303,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -285,7 +307,7 @@ index c3f9fca2..9969eb6f 100644
   #if CONFIG_MEMORYSTATUS
   	(void) memorystatus_init_at_boot_snapshot();
   #endif /* CONFIG_MEMORYSTATUS */
 -@@ -8106,7 +8363,7 @@ load_init_program(proc_t p)
-+@@ -8106,7 +8381,7 @@ load_init_program(proc_t p)
++@@ -8106,7 +8385,7 @@ load_init_program(proc_t p)
   
   		if (is_release_suffix) {
   			printf("load_init_program: attempting to load /sbin/launchd\n");
-@@ -294,7 +312,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -294,7 +316,7 @@ index c3f9fca2..9969eb6f 100644
   			if (!error) {
   				return;
   			}
 -@@ -8117,7 +8374,7 @@ load_init_program(proc_t p)
-+@@ -8117,7 +8392,7 @@ load_init_program(proc_t p)
++@@ -8117,7 +8396,7 @@ load_init_program(proc_t p)
   			strlcat(launchd_path, launchd_suffix, sizeof(launchd_path));
   
   			printf("load_init_program: attempting to load %s\n", launchd_path);
-@@ -303,7 +321,7 @@ index c3f9fca2..9969eb6f 100644
+@@ -303,7 +325,7 @@ index c3f9fca2..9969eb6f 100644
   			if (!error) {
   				return;
   			} else if (error != ENOENT) {
 -@@ -8130,7 +8387,7 @@ load_init_program(proc_t p)
-+@@ -8130,7 +8405,7 @@ load_init_program(proc_t p)
++@@ -8130,7 +8409,7 @@ load_init_program(proc_t p)
   	error = ENOENT;
   	for (i = 0; i < sizeof(init_programs) / sizeof(init_programs[0]); i++) {
   		printf("load_init_program: attempting to load %s\n", init_programs[i]);
 diff --git a/patches/xnu-12377/zzz-boot-progress.patch b/patches/xnu-12377/zzz-boot-progress.patch
-index b74d7f5..be0d3a7 100644
+index a94a6ec..534845b 100644
 --- a/patches/xnu-12377/zzz-boot-progress.patch
 +++ b/patches/xnu-12377/zzz-boot-progress.patch
 @@ -130,7 +130,7 @@ index b5633e45..b1ac3ad3 100644
@@ -101,14 +112,17 @@ index b74d7f5..be0d3a7 100644
   	}
   
   	const char *prefix_str;
-@@ -141,8 +141,12 @@ index b5633e45..b1ac3ad3 100644
+@@ -138,11 +138,15 @@ index b5633e45..b1ac3ad3 100644
+ +	char prefix_str_buf[1024];
+ +#else
+  	char prefix_str_buf[128];
+++#endif
+++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
+++	extern char native_owner_cache_final_diag[512];
+++	printf("%s\n", native_owner_cache_final_diag);
  +#endif
   
   	if (p == initproc) {
-++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
-++		extern char native_owner_cache_final_diag[512];
-++		printf("%s\n", native_owner_cache_final_diag);
-++#endif
   		if (strnstr(p->p_name, "preinit", sizeof(p->p_name))) {
 -@@ -2002,6 +2007,7 @@ proc_handle_critical_exit(proc_t p, int rv)
 +@@ -2002,6 +2011,7 @@ proc_handle_critical_exit(proc_t p, int rv)
