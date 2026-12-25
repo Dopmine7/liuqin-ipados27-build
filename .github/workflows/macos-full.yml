@@ -45,7 +45,7 @@ defaults:
 
 jobs:
   full:
-    runs-on: macos-26
+    runs-on: unixnu
     timeout-minutes: 360
     env:
       UNIXNU_DEVICE: ${{ github.workspace }}/device
