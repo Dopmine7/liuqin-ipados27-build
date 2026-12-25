@@ -157,6 +157,7 @@ jobs:
           ./unixnu fetch -D ../device
           ./unixnu status --json -D ../device | tee "$RUNNER_TEMP/status.json"
           ./unixnu tree -D ../device
+          python3 -c "import json,os;print('UNIXNU_WORK='+json.load(open(os.environ['RUNNER_TEMP']+'/status.json'))['output'])" >> "$GITHUB_ENV"
 
       - name: Build liuqin.dtb
         working-directory: device
@@ -258,7 +259,7 @@ jobs:
           ACCOUNT: ${{ inputs.account }}
         run: |
           set -euo pipefail
-          TREE="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27/tree"
+          TREE="$UNIXNU_WORK/tree"
           test -f "$TREE/scripts/make-macos-data-seed.py"
           OS_IMAGE=$(python3 -c "import json;print(json.load(open('build/macos-root-images.json'))['OS']['dmg'])")
           DATA_GIB="${{ inputs.data_gib }}"
@@ -292,7 +293,7 @@ jobs:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
         run: |
           set -euo pipefail
-          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          WORK="$UNIXNU_WORK"
           CHIP="${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
           SEED="$PWD/build/data-seed/data.dbr"
           ./unixnu build kernel payload -D ../device --uefi ../uefi-sheng \
@@ -314,7 +315,7 @@ jobs:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
         run: |
           set -euo pipefail
-          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          WORK="$UNIXNU_WORK"
           CHIP="${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
           SEED="$PWD/build/data-seed/data.dbr"
           ./unixnu build payload -D ../device --uefi ../uefi-sheng \
@@ -330,7 +331,7 @@ jobs:
         working-directory: UniXNU
         run: |
           set -euo pipefail
-          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          WORK="$UNIXNU_WORK"
           TREE="$WORK/tree"
           ls -l "$TREE/build/verified-root-OS/hashes.bin" "$TREE/build/verified-root-SystemOS/hashes.bin" "$TREE/build/verified-root-App/hashes.bin"
           ./unixnu build userdata -D ../device \
@@ -346,7 +347,7 @@ jobs:
         working-directory: UniXNU
         run: |
           set -euo pipefail
-          WORK="$PWD/out/liuqin/macos-27.3-26C5035r/liuqin_macos27"
+          WORK="$UNIXNU_WORK"
           IMG="$WORK/userdata/userdata-root.img"
           test -f "$IMG"
           PARTS="$WORK/userdata/parts"
@@ -366,20 +367,21 @@ jobs:
           cat "$PARTS/aa/SHA256SUMS.txt"
           ls -lh "$PARTS/aa" "$PARTS/ab" "$PARTS/ac"
 
+      - name: Stage dist and logs for upload (org runner work dir is outside workspace)
+        if: always()
+        run: |
+          mkdir -p dist-upload logs-upload
+          cp "$UNIXNU_WORK/dist/"* dist-upload/ 2>/dev/null || true
+          cp "$UNIXNU_WORK/logs/"*.log logs-upload/ 2>/dev/null || true
+          cp "$UNIXNU_WORK/kernel/kernel.json" logs-upload/ 2>/dev/null || true
+          ls -la dist-upload logs-upload || true
       - name: Upload boot images and reports
-        if: always() && hashFiles('UniXNU/out/liuqin/*/*/dist/boot.img') != ''
+        if: always() && hashFiles('dist-upload/boot.img') != ''
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-boot
           path: |
-            UniXNU/out/liuqin/*/*/dist/boot.img
-            UniXNU/out/liuqin/*/*/dist/boot-first.img
-            UniXNU/out/liuqin/*/*/dist/boot-normal.json
-            UniXNU/out/liuqin/*/*/dist/boot-first.json
-            UniXNU/out/liuqin/*/*/dist/payload.json
-            UniXNU/out/liuqin/*/*/dist/payload-first.json
-            UniXNU/out/liuqin/*/*/dist/kernel.json
-            UniXNU/out/liuqin/*/*/dist/userdata-root.json
+            dist-upload/*
           if-no-files-found: error
           retention-days: 7
 
@@ -393,29 +395,29 @@ jobs:
           retention-days: 7
 
       - name: Upload userdata chunks A
-        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/aa/*') != '' }}
+        if: ${{ always() && inputs.boot_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-aa
-          path: UniXNU/out/liuqin/*/*/userdata/parts/aa/*
-          if-no-files-found: error
+          path: ${{ env.UNIXNU_WORK }}/userdata/parts/aa/*
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Upload userdata chunks B
-        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ab/*') != '' }}
+        if: ${{ always() && inputs.boot_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-ab
-          path: UniXNU/out/liuqin/*/*/userdata/parts/ab/*
-          if-no-files-found: error
+          path: ${{ env.UNIXNU_WORK }}/userdata/parts/ab/*
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Upload userdata chunks C
-        if: ${{ always() && inputs.boot_only != true && hashFiles('UniXNU/out/liuqin/*/*/userdata/parts/ac/*') != '' }}
+        if: ${{ always() && inputs.boot_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: liuqin-macos-full-userdata-ac
-          path: UniXNU/out/liuqin/*/*/userdata/parts/ac/*
+          path: ${{ env.UNIXNU_WORK }}/userdata/parts/ac/*
           if-no-files-found: warn
           retention-days: 7
 
@@ -423,7 +425,7 @@ jobs:
         if: failure()
         working-directory: .
         run: |
-          for f in $(find UniXNU/out/liuqin -name '*.log' 2>/dev/null | sort); do
+          for f in $(find "$UNIXNU_WORK/logs" -name '*.log' 2>/dev/null | sort); do
             echo "=== $f (tail) ==="
             tail -n 40 "$f"
           done
@@ -435,8 +437,7 @@ jobs:
           name: liuqin-macos-full-logs
           path: |
             ${{ runner.temp }}/status.json
-            UniXNU/out/liuqin/*/*/logs/*.log
-            UniXNU/out/liuqin/*/*/kernel/*.json
+            logs-upload/*
           if-no-files-found: warn
           retention-days: 7
 
