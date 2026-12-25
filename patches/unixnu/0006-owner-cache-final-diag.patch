@@ -200,26 +200,27 @@ diff --git a/patches/xnu-12377/zzz-boot-progress.patch b/patches/xnu-12377/zzz-b
   		 * state.
   		 */
   
-@@ -125,12 +125,12 @@
+@@ -125,12 +125,13 @@
  index b5633e45..b1ac3ad3 100644
  --- a/bsd/kern/kern_exit.c
  +++ b/bsd/kern/kern_exit.c
 -@@ -1,3 +1,4 @@
-+@@ -1,3 +26,4 @@
- +#include <kern/boot_progress.h>
+-+#include <kern/boot_progress.h>
++@@ -1,3 +26,5 @@
+++#include <kern/boot_progress.h>
+++char native_owner_cache_final_diag[512];
   /*
    * Copyright (c) 2000-2016 Apple Inc. All rights reserved.
    *
 -@@ -1989,7 +1990,11 @@ proc_handle_critical_exit(proc_t p, int rv)
-+@@ -1989,7 +2016,13 @@ proc_handle_critical_exit(proc_t p, int rv)
++@@ -1989,7 +2017,12 @@ proc_handle_critical_exit(proc_t p, int rv)
   	}
   
   	const char *prefix_str;
-@@ -139,10 +139,12 @@
+@@ -139,10 +140,11 @@
  +#else
   	char prefix_str_buf[128];
  +#endif
-++char native_owner_cache_final_diag[512];
 ++if (native_owner_cache_final_diag[0]) printf("%s\n", native_owner_cache_final_diag);
   
   	if (p == initproc) {
