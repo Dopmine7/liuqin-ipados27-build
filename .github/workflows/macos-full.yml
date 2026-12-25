@@ -116,11 +116,18 @@ jobs:
           UNIXNU_DEVICE="$GITHUB_WORKSPACE/device" \
           python3 device/scripts/prepare-uefi-overlay.py
 
-      - uses: actions/setup-python@v5
-        env:
-          AGENT_TOOLSDIRECTORY: ${{ runner.temp }}/hostedtoolcache
-        with:
-          python-version: "3.13"
+      - name: Install Python 3.13 (no sudo, org runner)
+        run: |
+          set -euo pipefail
+          if python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3,11) else 1)' 2>/dev/null; then
+            python3 --version; exit 0
+          fi
+          curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$RUNNER_TEMP/uv-bin" sh
+          export UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uv-python"
+          "$RUNNER_TEMP/uv-bin/uv" python install 3.13
+          PYBIN=$("$RUNNER_TEMP/uv-bin/uv" python find 3.13)
+          echo "$(dirname "$PYBIN")" >> "$GITHUB_PATH"
+          "$PYBIN" --version
 
       - name: Install host tools
         run: |
@@ -270,8 +277,11 @@ jobs:
           fi
           sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" \
             "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
+            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login "${UUID_ARGS[@]}" \
+          || python3 "$TREE/scripts/make-macos-data-seed.py" \
+            "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
             --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login "${UUID_ARGS[@]}"
-          sudo -n chown -R "$(id -u):$(id -g)" build/data-seed
+          sudo -n chown -R "$(id -u):$(id -g)" build/data-seed || true
           ls -la build/data-seed
           df -h "$GITHUB_WORKSPACE"
 
