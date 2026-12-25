@@ -103,7 +103,7 @@ diff --git a/patches/xnu-12377/zzz-boot-progress.patch b/patches/xnu-12377/zzz-b
 index a94a6ec..534845b 100644
 --- a/patches/xnu-12377/zzz-boot-progress.patch
 +++ b/patches/xnu-12377/zzz-boot-progress.patch
-@@ -130,7 +130,7 @@ index b5633e45..b1ac3ad3 100644
+@@ -130,7 +130,7 @@
   /*
    * Copyright (c) 2000-2016 Apple Inc. All rights reserved.
    *
@@ -112,15 +112,17 @@ index a94a6ec..534845b 100644
   	}
   
   	const char *prefix_str;
-@@ -138,11 +138,15 @@ index b5633e45..b1ac3ad3 100644
- +	char prefix_str_buf[1024];
+@@ -139,10 +139,17 @@
  +#else
   	char prefix_str_buf[128];
-++#endif
-++#if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
-++	extern char native_owner_cache_final_diag[512];
-++	printf("%s\n", native_owner_cache_final_diag);
  +#endif
+++#if !defined(XNU_OWNER_CACHE_MOUNT) || !XNU_OWNER_CACHE_MOUNT
+++/* kern_exit.o is not built with -DXNU_OWNER_CACHE_MOUNT (only kern_exec.o is);
+++ * provide a weak fallback symbol so this diagnostic always links and prints. */
+++__attribute__((weak)) char native_owner_cache_final_diag[512];
+++#endif
+++extern char native_owner_cache_final_diag[512];
+++printf("%s\n", native_owner_cache_final_diag);
   
   	if (p == initproc) {
   		if (strnstr(p->p_name, "preinit", sizeof(p->p_name))) {
@@ -129,7 +131,7 @@ index a94a6ec..534845b 100644
   	} else {
   		/* For processes that aren't launchd, just use the process name and pid */
   		snprintf(prefix_str_buf, sizeof(prefix_str_buf), "%s[%d] exited", p->p_name, proc_getpid(p));
-@@ -150,7 +154,7 @@ index b5633e45..b1ac3ad3 100644
+@@ -150,7 +157,7 @@
   		prefix_str = prefix_str_buf;
   	}
   
