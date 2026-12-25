@@ -567,6 +567,19 @@ extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_retain_ub
 extern "C" __attribute__((weak, visibility("hidden"))) void native_dpu_set_scanout_slot(unsigned, uint64_t) {}
 extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_ubwc_companion_matches(uint64_t, const void *, bool) {return false;}
 extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_ubwc_ready(void) {return false;}
+// GopFramebuffer c24022f0 (4-layer DPU) weak_import hooks: hidden weak defaults
+// reporting absent planar/YUV bindings, UBWC surface info and backlight hooks.
+extern "C" __attribute__((weak, visibility("hidden"))) bool native_dpu_query_ubwc_surface(uint64_t, uint32_t *, uint32_t *, uint32_t *, uint32_t *) {return false;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_offset(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_stride(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_width(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_height(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_element(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) uint64_t native_legacy_surface_plane_size(void *, uint32_t) {return 0;}
+extern "C" __attribute__((weak, visibility("hidden"))) void *native_legacy_surface_copy_value(void *, const char *, uint32_t *) {return nullptr;}
+extern "C" __attribute__((weak, visibility("hidden"))) int qcom_dsi_backlight_set_level(int32_t) {return -1;}
+extern "C" __attribute__((weak, visibility("hidden"))) int sheng_backlight_set_level(int32_t) {return -1;}
+extern "C" __attribute__((weak, visibility("hidden"))) int qcom_dsi_backlight_set_nits(int32_t) {return -1;}
 extern "C" __attribute__((weak, visibility("hidden"))) bool native_external_display_active(void) {return false;}
 extern "C" __attribute__((weak, visibility("hidden"))) int native_ufs_store_readv(void *, uint64_t, uint64_t, void *) {return 0;}
 extern "C" __attribute__((weak, visibility("hidden"))) void sheng_display_standby_notify(bool) {}

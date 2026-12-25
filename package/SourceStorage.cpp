@@ -50,7 +50,9 @@ extern "C" void boot_log_tick(unsigned now);
 extern "C" volatile uint32_t boot_log_state, boot_log_rounds, boot_log_errors;
 extern "C" const char *volatile boot_log_open_refusal;
 // Final owner-cache/Data diagnostics, formatted by the kernel after the mounts.
-extern "C" char native_owner_cache_final_diag[512];
+// Weak definition here so the archive links without the optional kernel patch;
+// a strong definition in kern_exit.c overrides it when built in.
+extern "C" __attribute__((weak)) char native_owner_cache_final_diag[512] = {};
 
 // Without the board page nothing shows the writer's state, so a log that cannot be written stops the boot
 // with the reason on the panic screen instead of leaving an unattended run without a log.
