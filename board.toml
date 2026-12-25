@@ -159,6 +159,14 @@ kernel_args = [
   "disable-watchdogd=1",
 ]
 
+# Signed-text fixups applied when each page passes code-signing validation (macOS 27.3 26C5035r).
+"text_fixups" = [
+  "dyld_shared_cache_arm64e.03,5de1134,08060037,1f2003d5",
+  "dyld_shared_cache_arm64e.03,5dfde50,c332082a,e303162a",
+  "appstoreagent,6d3388,412a009021801f91,c12a009021803391",
+  "dyld_shared_cache_arm64e.11,7389ac4,cbce2794,7bd32294",
+]
+
 [payload.runtime]
 # full macOS: trust bundle from the IPSW trust caches + boot-shims addon; Data seed is
 # created beforehand (make-macos-data-seed.py) and bound into the kernel configuration.
