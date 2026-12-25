@@ -265,6 +265,16 @@ if 'directBootStride' not in nld_text:
         ),
     ]
     for old_s, new_s in replacements:
+        if 'flip(kBootIova,kBootStride)' in old_s and old_s not in nld_text:
+            # GopFramebuffer c24022f0 (4-layer DPU frontend): boot flip derives
+            # IOVA/stride from bootMapping + PE_current_console. Keep that path
+            # when bootMapping exists, falling back to the probed DPU values.
+            old_s = ('        flip(bootIova,bootStride);\n'
+                     '        directBoot=true;\n'
+                     '        shownSlot=-1;\n')
+            new_s = ('        flip(bootMapping ? bootIova : directBootIova, bootMapping ? bootStride : directBootStride);\n'
+                     '        directBoot=true;\n'
+                     '        shownSlot=-1;\n')
         require(old_s in nld_text, f'NativeLegacyDisplay.cpp DPU patch target missing: {old_s[:60]}')
         nld_text = nld_text.replace(old_s, new_s, 1)
     nld_path.write_text(nld_text)
