@@ -117,6 +117,8 @@ jobs:
           python3 device/scripts/prepare-uefi-overlay.py
 
       - uses: actions/setup-python@v5
+        env:
+          AGENT_TOOLSDIRECTORY: ${{ runner.temp }}/hostedtoolcache
         with:
           python-version: "3.13"
 
@@ -409,9 +411,9 @@ jobs:
 
       - name: Print failure logs inline
         if: failure()
-        working-directory: UniXNU
+        working-directory: .
         run: |
-          for f in $(find out/liuqin -name '*.log' | sort); do
+          for f in $(find UniXNU/out/liuqin -name '*.log' 2>/dev/null | sort); do
             echo "=== $f (tail) ==="
             tail -n 40 "$f"
           done
