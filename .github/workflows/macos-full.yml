@@ -45,7 +45,7 @@ defaults:
 
 jobs:
   full:
-    runs-on: unixnu
+    runs-on: macos-26
     timeout-minutes: 360
     env:
       UNIXNU_DEVICE: ${{ github.workspace }}/device
@@ -253,6 +253,13 @@ jobs:
           print('owner root policies ready:', sorted(p.name for p in policy_out.iterdir()))
           PY
 
+      - name: Restore cached macOS Data seed
+        id: data-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: UniXNU/build/data-seed/data.dbr
+          key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
+
       - name: Create macOS Data seed (skip setup, auto-login account)
         working-directory: UniXNU
         env:
@@ -269,7 +276,11 @@ jobs:
           echo "OS image: $OS_IMAGE"
           echo "Data size: ${DATA_GIB} GiB"
           mkdir -p build/data-seed
-          rm -f build/data-seed/data.dbr
+          if [ -f build/data-seed/data.dbr ]; then
+            echo "Reusing cached macOS Data seed"
+            ls -la build/data-seed
+            exit 0
+          fi
           UUID_ARGS=()
           DATA_UUID="${{ inputs.data_volume_uuid }}"
           if [ -n "$DATA_UUID" ]; then
@@ -285,6 +296,13 @@ jobs:
           sudo -n chown -R "$(id -u):$(id -g)" build/data-seed || true
           ls -la build/data-seed
           df -h "$GITHUB_WORKSPACE"
+
+      - name: Save macOS Data seed cache
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: UniXNU/build/data-seed/data.dbr
+          key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
 
       - name: Build kernel, payload and boot.img
         id: build-boot
