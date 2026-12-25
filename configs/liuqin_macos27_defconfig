@@ -1,17 +1,11 @@
 # Full macOS 27.3 (26C5035r) for Xiaomi Pad 6 Pro (liuqin, SM8475, arm64e).
 # SourceStorage + ShengUfs root windows (owner-verified OS/SystemOS/App), Data seed mount.
 CONFIG_XNU_BUILD_ARCHIVES=y
-# Upstream liuqin blocker (UniXNU issue #313): dyld shared-cache registration
-# fails fcntl(F_ADDFILESIGS) with 85 (EBADEXEC) on the 16K-native path, so dyld
-# never registers the cache and launchd dies with "/usr/lib/libSystem.B.dylib
-# (no such file, no dyld cache)". The proven liuqin macOS 27.3 bring-up
-# (verssionhack/UniXNU-liuqin, check-original-cache-file-checkpoints.py) uses
-# native 4K pages plus the 16K CodeDirectory -> 4K derived hash bridge
-# (native-4k-signature-hash-cache.patch, XNU_NATIVE_CS_HASH_CACHE=1), reading
-# the 3 GB dyld shared cache in uncached 1 MiB chunks. Mainline 6a8a3639 also
-# carries the swap/APFS fixes that were missing on the earlier 4K attempt.
-CONFIG_XNU_ARM64_16K_PAGES=n
-CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
+# macOS 27.3 binaries, dyld_shared_cache_arm64e and swap/APFS paths assume
+# 16 KiB CPU pages. Follow UniXNU mainline (4a9aab78) native 16K path, matching
+# the known-working sheng macOS 27.3 profile (no 4K CS hash cache bridge).
+CONFIG_XNU_ARM64_16K_PAGES=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
