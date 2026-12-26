@@ -157,6 +157,8 @@ kernel_args = [
   "apfs-boot-shim=1",
   "build-tag=liuqin-macos27-full",
   "disable-watchdogd=1",
+  # 4K pages: macos-dyld-16k-image-alignment.patch is opt-in via this arg.
+  "dyld-align16k=1",
 ]
 
 # Signed-text fixups applied when each page passes code-signing validation (macOS 27.3 26C5035r).
@@ -190,8 +192,9 @@ FORCE_SOFTWARE_RENDERER = "1"
 CI_ENABLE_METAL_GPU = "0"
 
 [payload.adt]
-# Matches Apple iPad17,3 (0x8142) from profiles/os/ipados-27.0.1-24A446/profile.toml.
-chip_id = "8142"
+# macOS 27.3 profile chip (Mac17,11): 6050. 8142 is the iPadOS 27 chip and
+# left launchd with no dyld cache on v13/v14; align identity with macOS.
+chip_id = "6050"
 # 6.0 GiB managed span at 0x8DC000000..0xA60000000 + ~3.2 GiB outside high-DRAM adoption
 # (0x800000000..0x830000000 + 0x840000000..0x8DBE00000) via darwinboot-memory-outside (~9.2 GiB total).
 # Keep low 32-bit DDR (0x80000000..0x100000000) out of the outside table so the span stays <= 4 GiB.
@@ -204,7 +207,7 @@ persistent_data = true
 unique_chip_id = "required"
 
 [adt.product.string]
-model = "J820AP"
+model = "K114cAP"
 artwork-display-gamut = "sRGB"
 
 [adt.product.u32]
