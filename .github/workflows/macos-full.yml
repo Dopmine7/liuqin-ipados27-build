@@ -253,13 +253,8 @@ jobs:
           print('owner root policies ready:', sorted(p.name for p in policy_out.iterdir()))
           PY
 
-      - name: Restore cached macOS Data seed
-        id: data-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: UniXNU/build/data-seed/data.dbr
-          key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
-
+      # NOTE: actions/cache restore/save stalls on the self-hosted org runner (downloads stop at
+      # ~36 KB), so the seed now comes from seed/data.dbr in this repo (sha256 pinned below).
       - name: Fetch macOS Data seed from runner disk or artifact
         working-directory: UniXNU
         env:
@@ -271,6 +266,17 @@ jobs:
             echo "Data seed already present from actions cache"
             ls -la build/data-seed
             exit 0
+          fi
+          REPO_SEED="../device/seed/data.dbr"
+          if [ -f "$REPO_SEED" ]; then
+            REPO_SHA=$(shasum -a 256 "$REPO_SEED" | awk '{print $1}')
+            if [ "$REPO_SHA" = "c735ffdc2130c4fb6eee63ba2deb0b057945f2f54f663bab8fe3c0bdc6bad6aa" ]; then
+              echo "seed: using data.dbr committed in device repo (sha256 ok)"
+              cp -p "$REPO_SEED" build/data-seed/data.dbr
+              ls -la build/data-seed
+              exit 0
+            fi
+            echo "seed: committed data.dbr sha mismatch: $REPO_SHA"
           fi
           echo "cache restore produced no data.dbr; searching runner disk"
           FOUND=""
@@ -337,13 +343,6 @@ jobs:
           fi
           ls -la build/data-seed
           df -h "$GITHUB_WORKSPACE"
-
-      - name: Save macOS Data seed cache
-        if: steps.data-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: UniXNU/build/data-seed/data.dbr
-          key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
 
       - name: Build kernel, payload and boot.img
         id: build-boot
