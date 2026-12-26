@@ -260,6 +260,44 @@ jobs:
           path: UniXNU/build/data-seed/data.dbr
           key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
 
+      - name: Fetch macOS Data seed from runner disk or artifact
+        working-directory: UniXNU
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/data-seed
+          if [ -f build/data-seed/data.dbr ]; then
+            echo "Data seed already present from actions cache"
+            ls -la build/data-seed
+            exit 0
+          fi
+          echo "cache restore produced no data.dbr; searching runner disk"
+          FOUND=""
+          for d in "$UNIXNU_WORK" "$HOME/unixnu-runner"; do
+            [ -d "$d" ] || continue
+            FOUND=$(find "$d" -maxdepth 7 -name data.dbr -type f 2>/dev/null | head -1 || true)
+            if [ -n "$FOUND" ]; then break; fi
+          done
+          if [ -n "$FOUND" ]; then
+            echo "found seed on runner disk: $FOUND"
+            cp -p "$FOUND" build/data-seed/data.dbr
+            ls -la build/data-seed
+            exit 0
+          fi
+          echo "no local seed; downloading liuqin-macos-data-seed artifact"
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=liuqin-macos-data-seed&per_page=10"
+          AID=$(curl -sS -m 30 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API" \
+            | python3 -c "import sys,json;art=[a for a in json.load(sys.stdin).get('artifacts',[]) if not a.get('expired')];art.sort(key=lambda a:a['created_at'],reverse=True);print(art[0]['id'] if art else '')")
+          test -n "$AID"
+          echo "artifact id $AID"
+          curl -sSL -m 300 --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${AID}/zip" -o /tmp/liuqin-seed.zip
+          ls -la /tmp/liuqin-seed.zip
+          unzip -o /tmp/liuqin-seed.zip -d build/data-seed
+          ls -la build/data-seed
+          test -f build/data-seed/data.dbr
+
       - name: Create macOS Data seed (skip setup, auto-login account)
         working-directory: UniXNU
         env:
