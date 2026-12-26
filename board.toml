@@ -141,7 +141,8 @@ kernel_args = [
   "buttons=1",
   "backlight=1",
   "smp=1",
-  "log=1",
+  # v15 diagnostic: log=0 disables the SHLOG001 UFS log writer so its Data write retries do not scroll the V15 probes off the console.
+  "log=0",
   "debug=0x14e",
   # macOS verbose-text-console only draws kernel log on panel when vc-text=1
   # (otherwise kPEGraphicsMode: no text at all). Diagnostic: also enable panic screen.

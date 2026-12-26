@@ -21,3 +21,4 @@ sheng-appsync-user-trust.patch
 # macos-27.3-26C5035r already applies byte-identical copies (verified
 # against UniXNU pin 8542980); second apply fails (run 51021302522).
 zzzzzzzzzzzz-sheng-sleh-release-decls.patch
+zzzzzzzzzzzzzz-v15-cache-probe.patch

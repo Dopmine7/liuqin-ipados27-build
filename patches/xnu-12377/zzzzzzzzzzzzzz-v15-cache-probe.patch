@@ -1,0 +1,86 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index f2b0e86..671031c 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -11049,6 +11049,25 @@ load_init_program(proc_t p)
+ 	}
+ #endif
+ #endif
++	{
++		static const char *const v15_paths[] = {
++			"/sbin/launchd",
++			"/usr/lib/libSystem.B.dylib",
++			"/usr/lib/dyld",
++			"/System/Library/dyld",
++			"/System/Library/dyld/dyld_shared_cache_arm64e",
++			"/System/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e",
++			"/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e",
++		};
++		for (unsigned v15_i = 0; v15_i < sizeof(v15_paths) / sizeof(v15_paths[0]); v15_i++) {
++			vnode_t v15_vp = NULLVP;
++			int v15_e = vnode_lookup(v15_paths[v15_i], 0, &v15_vp, vfs_context_current());
++			if (v15_vp != NULLVP) {
++				vnode_put(v15_vp);
++			}
++			printf("V15 lookup[%u] err=%d %s\n", v15_i, v15_e, v15_paths[v15_i]);
++		}
++	}
+ #if CONFIG_MEMORYSTATUS
+ 	(void) memorystatus_init_at_boot_snapshot();
+ #endif /* CONFIG_MEMORYSTATUS */
+diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
+index 7ade2c6..e03dde7 100644
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -6021,6 +6021,9 @@ cs_native4k_pass_run(struct cs_native4k_pass *pass)
+ 		os_atomic_add(&cs_native4k_read_ticks, hash_start - read_start, relaxed);
+ 		os_atomic_add(&cs_native4k_bytes, (uint64_t)chunk_length, relaxed);
+ 		if (error || resid) {
++			printf("V15 cs4k readfail %s chunk=%llu len=%zu err=%d resid=%d\n",
++			    pass->vp->v_name != NULL ? pass->vp->v_name : "?",
++			    (unsigned long long)chunk, chunk_length, error, resid);
+ 			error = error ? error : EIO;
+ 			break;
+ 		}
+@@ -6035,6 +6038,8 @@ cs_native4k_pass_run(struct cs_native4k_pass *pass)
+ 			const uint64_t offset = chunk + block;
+ 			expected = hashes(cd, (uint32_t)(offset >> 14), md->cs_size, lower, upper);
+ 			if (expected == NULL) {
++				printf("V15 cs4k nohash %s off=%llu\n",
++				    pass->vp->v_name != NULL ? pass->vp->v_name : "?", (unsigned long long)offset);
+ 				error = EBADEXEC;
+ 				break;
+ 			}
+@@ -6046,6 +6051,10 @@ cs_native4k_pass_run(struct cs_native4k_pass *pass)
+ 			md->cs_final(digest, &ctx);
+ 			if (bcmp(expected, digest, md->cs_size)) {
+ 				cs_native4k_clock_stop(&clock, (uint64_t)length);
++				printf("V15 cs4k mismatch %s off=%llu exp=%02x%02x%02x%02x%02x%02x%02x%02x got=%02x%02x%02x%02x%02x%02x%02x%02x\n",
++				    pass->vp->v_name != NULL ? pass->vp->v_name : "?", (unsigned long long)offset,
++				    expected[0], expected[1], expected[2], expected[3], expected[4], expected[5], expected[6], expected[7],
++				    digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7]);
+ 				os_atomic_inc(&cs_validate_page_bad_hash, relaxed);
+ 				error = EBADEXEC;
+ 				break;
+@@ -6159,6 +6168,10 @@ cs_native4k_prepare(vnode_t vp, struct cs_blob *blob)
+ 	lck_mtx_destroy(&pass.lock, &cs_native4k_pass_grp);
+ 	error = os_atomic_load(&pass.error, relaxed);
+ 	if (error != 0) {
++		if (limit > CS_NATIVE4K_UNCACHED) {
++			printf("V15 cs4k fail %s err=%d limit=%llu blocks=%lu\n",
++			    vp->v_name != NULL ? vp->v_name : "?", error, (unsigned long long)limit, cs_native4k_full_blocks);
++		}
+ 		goto out;
+ 	}
+ 
+@@ -6173,6 +6186,10 @@ cs_native4k_prepare(vnode_t vp, struct cs_blob *blob)
+ 	storage = 0;
+ 	os_atomic_inc(&cs_native4k_ready_blobs, relaxed);
+ 	error = 0;
++	if (limit > CS_NATIVE4K_UNCACHED) {
++		printf("V15 cs4k ok %s limit=%llu blocks=%lu\n",
++		    vp->v_name != NULL ? vp->v_name : "?", (unsigned long long)limit, cs_native4k_full_blocks);
++	}
+ out:
+ 	if (storage) {
+ 		kmem_free(kernel_map, storage, allocation);
