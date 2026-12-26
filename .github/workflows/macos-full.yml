@@ -366,8 +366,45 @@ jobs:
               fi
             done
           done
-          ./unixnu build kernel payload -D ../device --uefi ../uefi-sheng \
-            --data-ramdisk "$SEED" --unique-chip-id "$CHIP"
+          # QcaBluetooth/tools/prepare-linux.py pulls btqca.c/h from raw.githubusercontent.com at
+          # build time; the org runner's egress sometimes gets "503 Backend.max_conn reached".
+          # Pre-stage the two locked files (sha256 pinned) with curl retries so prepare-linux.py
+          # finds them already in place.
+          BT_DIR="$PWD/out/feeds/QcaBluetooth-a8cd7350/out/linux"
+          mkdir -p "$BT_DIR"
+          for spec in \
+            "drivers/bluetooth/btqca.c:btqca.c:1c703048b005aa407e32bfecaedccf1c28f6a78e1e4a384d51215abfcdec6d16" \
+            "drivers/bluetooth/btqca.h:btqca.h:075eeaf78e4a9288ae228c0f99edbd137fcbd87c2645872cf748a9a33752205e"; do
+            src=${spec%%:*}; rest=${spec#*:}; dst=${rest%%:*}; want=${rest##*:}
+            if [ -f "$BT_DIR/$dst" ] && [ "$(shasum -a 256 "$BT_DIR/$dst" | awk '{print $1}')" = "$want" ]; then
+              continue
+            fi
+            url="https://raw.githubusercontent.com/ianchb/sm8550-mainline/1fb56e66091e71160d7c7f8e13b065d5b6ab8b8c/$src"
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL --retry 4 --retry-delay 8 --retry-all-errors --max-time 60 "$url" -o "$BT_DIR/$dst.part"; then
+                if [ "$(shasum -a 256 "$BT_DIR/$dst.part" | awk '{print $1}')" = "$want" ]; then
+                  mv "$BT_DIR/$dst.part" "$BT_DIR/$dst"
+                  echo "staged $dst"
+                  break
+                fi
+                echo "sha mismatch for $dst (attempt $attempt)"
+              else
+                echo "download failed for $dst (attempt $attempt)"
+              fi
+              [ "$attempt" = "5" ] && { echo "ERROR: could not stage $dst"; exit 1; }
+              sleep 8
+            done
+          done
+          ok=0
+          for attempt in 1 2 3; do
+            if ./unixnu build kernel payload -D ../device --uefi ../uefi-sheng \
+                --data-ramdisk "$SEED" --unique-chip-id "$CHIP"; then
+              ok=1; break
+            fi
+            echo "kernel/payload build attempt $attempt failed; retrying (incremental)"
+            sleep 10
+          done
+          [ "$ok" = "1" ] || { echo "ERROR: kernel/payload build failed after 3 attempts"; exit 1; }
           ./unixnu build package -D ../device
           ./unixnu build firmware -D ../device --uefi ../uefi-sheng
           ./unixnu bootimg -D ../device --uefi ../uefi-sheng --dtb ../device/build/liuqin/liuqin.dtb
