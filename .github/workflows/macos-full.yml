@@ -349,11 +349,23 @@ jobs:
         working-directory: UniXNU
         env:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          # EDK2 BaseTools are built from source with -Werror; Xcode 26.6 clang flags new
+          # warnings there (Elf32Convert.c unused-but-set-global). Keep them as warnings.
+          EXTRA_OPTFLAGS: "-Wno-error"
         run: |
           set -euo pipefail
           WORK="$UNIXNU_WORK"
           CHIP="${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}"
           SEED="$PWD/build/data-seed/data.dbr"
+          for base in "$WORK/tree/package/Mu_Basecore" "$PWD/out/feeds"; do
+            [ -d "$base" ] || continue
+            find "$base" -path "*BaseTools/Source/C/Makefiles/header.makefile" -type f 2>/dev/null | while read -r f; do
+              if grep -q -- '-Werror' "$f"; then
+                sed -i '' 's/ -Werror//g' "$f"
+                echo "relaxed BaseTools -Werror: $f"
+              fi
+            done
+          done
           ./unixnu build kernel payload -D ../device --uefi ../uefi-sheng \
             --data-ramdisk "$SEED" --unique-chip-id "$CHIP"
           ./unixnu build package -D ../device
