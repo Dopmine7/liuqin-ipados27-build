@@ -281,19 +281,22 @@ jobs:
             ls -la build/data-seed
             exit 0
           fi
-          UUID_ARGS=()
+          # bash 3.2 + set -u aborts on an empty array expansion, so build argv with set --
+          set -- "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
+            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login
           DATA_UUID="${{ inputs.data_volume_uuid }}"
           if [ -n "$DATA_UUID" ]; then
-            UUID_ARGS+=(--volume-uuid "$DATA_UUID")
             echo "Reusing Data volume UUID: $DATA_UUID"
+            set -- "$@" --volume-uuid "$DATA_UUID"
           fi
-          sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" \
-            "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
-            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login "${UUID_ARGS[@]}" \
-          || python3 "$TREE/scripts/make-macos-data-seed.py" \
-            "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
-            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login "${UUID_ARGS[@]}"
-          sudo -n chown -R "$(id -u):$(id -g)" build/data-seed || true
+          if sudo -n true 2>/dev/null; then
+            echo "seed: passwordless sudo available"
+            sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" "$@"
+            sudo -n chown -R "$(id -u):$(id -g)" build/data-seed || true
+          else
+            echo "seed: no passwordless sudo; generating unprivileged"
+            python3 "$TREE/scripts/make-macos-data-seed.py" "$@"
+          fi
           ls -la build/data-seed
           df -h "$GITHUB_WORKSPACE"
 
