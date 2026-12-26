@@ -1,0 +1,303 @@
+name: Seed-only (liuqin macOS 27.3 Data seed on macos-26)
+
+# Fallback helper: regenerate the first-install macOS Data seed (data.dbr) on a
+# GitHub-hosted macOS runner, where passwordless sudo exists. The self-hosted org
+# runner has no sudo, so it downloads this artifact instead
+# (see "Fetch macOS Data seed from runner disk or artifact" in macos-full.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_gib:
+        description: "Data volume size GiB (empty: board.toml payload.runtime.data_gib)"
+        required: false
+        default: ""
+      account:
+        description: "macOS local admin auto-login account NAME:PASSWORD"
+        required: false
+        default: "tristan:liuqin"
+      data_volume_uuid:
+        description: "Reuse an existing Data seed volume UUID (empty: generate a new one)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: liuqin-macos-seed-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  seed:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_UEFI: ${{ github.workspace }}/uefi-sheng
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Select newest Xcode 26 SDK
+        working-directory: .
+        run: |
+          XCODE_DIR=$(ls -d /Applications/Xcode_26*.app/Contents/Developer /Applications/Xcode.app/Contents/Developer 2>/dev/null | sort -V | tail -1 || true)       
+          if [ -z "$XCODE_DIR" ]; then XCODE_DIR=$(xcode-select -p); fi           
+          ls /Applications | grep -i xcode || true
+          echo "DEVELOPER_DIR=$XCODE_DIR" >> "$GITHUB_ENV"
+          echo "Using DEVELOPER_DIR=$XCODE_DIR"
+
+      - name: Check out UniXNU-liuqin (device repo)
+        uses: actions/checkout@v4
+        with:
+          path: device
+          persist-credentials: false
+
+      - name: Stage vendored SM8475 SoC repository
+        run: |
+          rm -rf UniXNU-sm8475-common
+          cp -R device/soc/sm8475 UniXNU-sm8475-common
+          ls -la UniXNU-sm8475-common
+
+      - name: Check out UniXNU/UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 4a9aab78c1f42c1819ad8e994da7743e4ad1e14a
+          submodules: recursive
+          path: UniXNU
+          persist-credentials: false
+
+      - name: Apply device-side UniXNU patches (v4 initrd FAT scanner & nm fix)
+        working-directory: UniXNU
+        run: |
+          shopt -s nullglob
+          for patch in ../device/patches/unixnu/*.patch; do
+            echo "Applying $(basename "$patch")"
+            git apply "$patch"
+          done
+
+      - name: Check out UniXNU/uefi-sheng
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: b303410c8e401fc9419ae65a024356ed09a438ef
+          path: uefi-sheng
+          persist-credentials: false
+
+      - name: Initialize uefi-sheng submodules (excluding Binaries)
+        working-directory: uefi-sheng
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')
+          echo "::add-mask::$auth"
+          GITHUB_AUTH_HEADER="AUTHORIZATION: basic $auth" \
+            git --config-env=http.https://github.com/.extraheader=GITHUB_AUTH_HEADER \
+            submodule update --init --depth 1 -- \
+            Common/Mu Common/Mu_OEM_Sample Mu_Basecore Silicium-ACPI \
+            Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl
+
+      - name: Install liuqinPkg firmware overlay
+        run: |
+          UNIXNU_UEFI="$GITHUB_WORKSPACE/uefi-sheng" \
+          UNIXNU_DEVICE="$GITHUB_WORKSPACE/device" \
+          python3 device/scripts/prepare-uefi-overlay.py
+
+      - name: Install Python 3.13 (no sudo, org runner)
+        run: |
+          set -euo pipefail
+          if python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3,11) else 1)' 2>/dev/null; then
+            python3 --version; exit 0
+          fi
+          curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$RUNNER_TEMP/uv-bin" sh
+          export UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uv-python"
+          "$RUNNER_TEMP/uv-bin/uv" python install 3.13
+          PYBIN=$("$RUNNER_TEMP/uv-bin/uv" python find 3.13)
+          echo "$(dirname "$PYBIN")" >> "$GITHUB_PATH"
+          "$PYBIN" --version
+
+      - name: Install host tools
+        run: |
+          brew install llvm lld mtools dtc nasm glslang bison shaderc spirv-tools blacktop/tap/ipsw openssl@3 pkgconf
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Report toolchain and disk
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          python3 --version
+          command -v aea || ls -l /usr/bin/aea || true
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Resolve configuration and fetch sources
+        id: status
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig liuqin_macos27_defconfig -D ../device
+          ./unixnu fetch -D ../device
+          ./unixnu status --json -D ../device | tee "$RUNNER_TEMP/status.json"
+          ./unixnu tree -D ../device
+          python3 -c "import json,os;print('UNIXNU_WORK='+json.load(open(os.environ['RUNNER_TEMP']+'/status.json'))['output'])" >> "$GITHUB_ENV"
+
+      - name: Build liuqin.dtb
+        working-directory: device
+        run: python3 scripts/build-liuqin-dtb.py
+
+      - name: Materialize macOS root images and sign owner root policies
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, plistlib, re, shutil, subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser as cli_parser
+          from unixnu.config import Context
+          from unixnu.ipsw import Ipsw
+          from unixnu.util import sha256_file
+
+          ctx = Context(cli_parser().parse_args(['status', '-D', '../device']))
+          source = Ipsw(ctx)
+          cache = pathlib.Path(source.cache)
+          cache.mkdir(parents=True, exist_ok=True)
+          work, tree = pathlib.Path(ctx.work), pathlib.Path(ctx.tree)
+          print('work', work)
+          print('tree', tree)
+
+          def raw_disk(dmg, raw, total):
+              out = subprocess.run(['hdiutil', 'attach', '-nomount', '-readonly', '-noverify', '-noautofsck', str(dmg)],
+                                   capture_output=True, text=True, check=True).stdout
+              dev = None
+              for line in out.splitlines():
+                  m = re.match(r'(/dev/disk\d+)\s', line)
+                  if m:
+                      dev = m.group(1)
+                      break
+              if dev is None:
+                  raise SystemExit(f'cannot attach {dmg}')
+              rawdev = dev.replace('/dev/disk', '/dev/rdisk')
+              done = 0
+              try:
+                  with open(raw, 'wb') as target, open(rawdev, 'rb', buffering=0) as handle:
+                      while done < total:
+                          block = handle.read(min(8 << 20, total - done))
+                          if not block:
+                              raise SystemExit(f'short read at {done}/{total}')
+                          target.write(block)
+                          done += len(block)
+              finally:
+                  subprocess.run(['hdiutil', 'detach', dev], capture_output=True)
+              return done
+
+          info = {}
+          for window in ctx.board['userdata']['windows']:
+              name, component = window['name'], window['component']
+              pin = ctx.board['root'][name.lower() + '_image_sha256']
+              raw = cache / f'{name}.raw.dmg'
+              dmg = pathlib.Path(source.disk_image(component))
+              if not raw.is_file() or sha256_file(raw) != pin:
+                  raw.unlink(missing_ok=True)
+                  if sha256_file(dmg) == pin:
+                      print(f'{name}: image file is already the raw window, copying')
+                      shutil.copyfile(dmg, raw)
+                  else:
+                      meta = plistlib.loads(subprocess.run(['hdiutil', 'imageinfo', '-plist', str(dmg)],
+                                                           capture_output=True, check=True).stdout)
+                      total = meta['Size Information']['Total Bytes']
+                      print(f'{name}: attaching {dmg} ({total} bytes raw disk)')
+                      part = raw.with_suffix('.partial')
+                      raw_disk(dmg, part, total)
+                      if sha256_file(part) != pin:
+                          raise SystemExit(f'{name}: raw disk sha256 {sha256_file(part)} != profile pin {pin}')
+                      part.replace(raw)
+              if sha256_file(raw) != pin:
+                  raise SystemExit(f'{name}: {raw} differs from the profile pin')
+              info[name] = {'raw': str(raw), 'dmg': str(dmg)}
+              print(f'{name}: window ready {raw.stat().st_size} bytes -> {raw}')
+
+          pathlib.Path('build').mkdir(exist_ok=True)
+          pathlib.Path('build/macos-root-images.json').write_text(json.dumps(info, indent=2) + '\n')
+
+          policy_out = pathlib.Path('../device/scripts/policies/macos-27.3-26C5035r').resolve()
+          shutil.rmtree(policy_out, ignore_errors=True)
+          args = [sys.executable, 'scripts/make-root-policies.py', '--tree', str(tree), '--output', str(policy_out)]
+          for name, entry in info.items():
+              args += ['--window', f'{name}={entry["raw"]}:{ctx.board["root"][name.lower() + "_volume_uuid"]}']
+          print('make-root-policies', ' '.join(args))
+          subprocess.run(args, check=True)
+          for name in info:
+              header = policy_out / name / 'manifest.header.bin'
+              if not header.is_file() or header.stat().st_size != 544:
+                  raise SystemExit(f'{name}: signed policy header missing after make-root-policies')
+              if not (policy_out / name / 'trusted-key.bin').is_file():
+                  raise SystemExit(f'{name}: trusted-key.bin missing')
+          print('owner root policies ready:', sorted(p.name for p in policy_out.iterdir()))
+          PY
+
+      - name: Create macOS Data seed (skip setup, auto-login account)
+        working-directory: UniXNU
+        env:
+          ACCOUNT: ${{ inputs.account }}
+        run: |
+          set -euo pipefail
+          TREE="$UNIXNU_WORK/tree"
+          test -f "$TREE/scripts/make-macos-data-seed.py"
+          OS_IMAGE=$(python3 -c "import json;print(json.load(open('build/macos-root-images.json'))['OS']['dmg'])")
+          DATA_GIB="${{ inputs.data_gib }}"
+          if [ -z "$DATA_GIB" ]; then
+            DATA_GIB=$(python3 -c "import tomllib;print(tomllib.load(open('../device/board.toml','rb'))['payload']['runtime']['data_gib'])")
+          fi
+          echo "OS image: $OS_IMAGE"
+          echo "Data size: ${DATA_GIB} GiB"
+          mkdir -p build/data-seed
+          if [ -f build/data-seed/data.dbr ]; then
+            echo "Reusing cached macOS Data seed"
+            ls -la build/data-seed
+            exit 0
+          fi
+          # bash 3.2 + set -u aborts on an empty array expansion, so build argv with set --
+          set -- "$OS_IMAGE" "$PWD/build/data-seed/data.dbr" \
+            --gib "$DATA_GIB" --skip-setup --user "$ACCOUNT" --real-name "Tristan" --auto-login
+          DATA_UUID="${{ inputs.data_volume_uuid }}"
+          if [ -n "$DATA_UUID" ]; then
+            echo "Reusing Data volume UUID: $DATA_UUID"
+            set -- "$@" --volume-uuid "$DATA_UUID"
+          fi
+          if sudo -n true 2>/dev/null; then
+            echo "seed: passwordless sudo available"
+            sudo -n python3 "$TREE/scripts/make-macos-data-seed.py" "$@"
+            sudo -n chown -R "$(id -u):$(id -g)" build/data-seed || true
+          else
+            echo "seed: no passwordless sudo; generating unprivileged"
+            python3 "$TREE/scripts/make-macos-data-seed.py" "$@"
+          fi
+          ls -la build/data-seed
+          df -h "$GITHUB_WORKSPACE"
+
+
+      - name: Upload Data seed artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-data-seed
+          path: UniXNU/build/data-seed/data.dbr
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Report seed
+        run: |
+          ls -la UniXNU/build/data-seed || true
+          shasum -a 256 UniXNU/build/data-seed/data.dbr || true
