@@ -1,0 +1,39 @@
+name: Export macOS Data seed
+
+# One-off helper: pull the cached liuqin macOS Data seed (data.dbr) on a
+# GitHub-hosted macOS runner and republish it as a workflow artifact, because
+# the self-hosted org runner's cache download stalls and it has no passwordless
+# sudo to regenerate the seed.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  export:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Restore cached macOS Data seed
+        id: data-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: UniXNU/build/data-seed/data.dbr
+          key: liuqin-macos-data-seed-A9C759E9-0B0A-4EAC-9FCA-F47D34FB7A17-440g-v1
+
+      - name: Check seed
+        run: |
+          ls -la UniXNU/build/data-seed/ || true
+          test -f UniXNU/build/data-seed/data.dbr
+          shasum -a 256 UniXNU/build/data-seed/data.dbr
+          stat -f "%z bytes" UniXNU/build/data-seed/data.dbr
+
+      - name: Upload seed artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: liuqin-macos-data-seed
+          path: UniXNU/build/data-seed/data.dbr
+          if-no-files-found: error
+          retention-days: 90
